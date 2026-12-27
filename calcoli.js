@@ -80,13 +80,75 @@ export function ultimaVolta(sedute, id) {
   return concluse(sedute).filter((s) => s.serie[id]?.length).at(-1) ?? null;
 }
 
-const arrotonda = (peso, passo) => Math.max(passo, Math.floor(peso / passo + 1e-9) * passo);
+// ---------- Pesi della macchina ----------
+/** Due esercizi sulla stessa macchina (`macchina` in scheda.json) condividono l'elenco dei pesi. */
+export const macchina = (e) => e.macchina ?? e.id;
+
+/** Legge i pesi scritti a mano: "5 11 18,5" oppure "5-50 ogni 5". Elenco ordinato, vuoto se non c'è nulla, null se non valido. */
+export function leggiPesi(testo) {
+  const pesi = [];
+  const resto = String(testo).toLowerCase().replaceAll('kg', ' ').replace(/([\d.,]+)\s*-\s*([\d.,]+)\s*ogni\s*([\d.,]+)/g, (_, a, b, p) => {
+    const [da, fino, ogni] = [a, b, p.replace(/[.,]$/, '')].map(leggiNumero);
+    if (da === null || fino === null || !ogni || fino < da || (fino - da) / ogni > 200) return ' x ';
+    for (let i = 0; da + i * ogni <= fino + 1e-9; i++) pesi.push(Math.round((da + i * ogni) * 100) / 100);
+    return ' ';
+  });
+  for (const t of resto.split(/[;\s]+/)) if (t.replace(/,$/, '')) pesi.push(leggiNumero(t.replace(/,$/, '')));
+  return pesi.every((p) => p > 0 && p <= 500) ? [...new Set(pesi)].sort((a, b) => a - b) : null;
+}
+
+/** Peso subito sopra o sotto. Senza elenco si va a tacche di `passo`; `null` se la macchina finisce lì. */
+export function tacca(peso, verso, passo, pesi) {
+  if (!pesi?.length) return peso + verso * passo > 0 ? peso + verso * passo : null;
+  return (verso > 0 ? pesi.find((p) => p > peso) : pesi.findLast((p) => p < peso)) ?? null;
+}
+
+const piuVicino = (peso, lista) => lista.reduce((m, p) => (Math.abs(p - peso) < Math.abs(m - peso) ? p : m));
+
+/** Il peso più alto che non supera quello chiesto. */
+const arrotonda = (peso, passo, pesi) => (pesi?.length
+  ? pesi.findLast((p) => p <= peso + 1e-9) ?? pesi[0]
+  : Math.max(passo, Math.floor(peso / passo + 1e-9) * passo));
+
+/** Circa il 10% in meno, sempre almeno una tacca; `null` se è già il peso più basso. */
+function alleggerisci(peso, passo, pesi) {
+  const sotto = [];
+  for (let p = tacca(peso, -1, passo, pesi); p !== null && sotto.length < 200; p = tacca(p, -1, passo, pesi)) sotto.push(p);
+  return sotto.length ? piuVicino(peso * 0.9, sotto) : null;
+}
+
+export const STALLO = 3; // sedute complete di fila allo stesso peso, senza migliorare
+
+/** Fermo: nelle ultime tre sedute complete di fase 2, tutte allo stesso peso, ripetizioni più riserva non sono mai salite. */
+export function fermo(esercizio, sedute) {
+  const punti = [];
+  for (const s of concluse(sedute).filter((x) => x.serie[esercizio.id]?.length).reverse()) {
+    const serie = s.serie[esercizio.id];
+    if (s.fase !== 2 || (punti.length && serie.at(-1).peso !== punti[0].peso)) break;
+    const { serie: previste } = esercizio.fasi[2];
+    const peso = serie.at(-1).peso;
+    if (serie.length < previste || serie.some((x) => x.peso !== peso)) {
+      if (!punti.length) return false; // l'ultima seduta è incompleta: non dice se sei fermo
+      continue;
+    }
+    punti.push({ peso, valore: serie.slice(0, previste).reduce((t, x) => t + x.reps + (x.rir ?? 0), 0) });
+    if (punti.length === STALLO) return punti.slice(0, -1).every((p) => p.valore <= punti.at(-1).valore);
+  }
+  return false;
+}
 
 /**
  * Peso proposto per la prossima seduta. `peso: null` significa: da trovare in palestra.
+ * `pesi` è l'elenco dei pesi veri della macchina, se c'è.
  * `compagni` sono gli id dello stesso gruppo: se i muscoli hanno lavorato con l'alternativa, non è una pausa.
  */
-export function suggerimento(esercizio, sedute, oggi, compagni = [esercizio.id]) {
+export function suggerimento(esercizio, sedute, oggi, compagni = [esercizio.id], pesi = null) {
+  const { passo } = esercizio;
+  const vicino = (p) => (pesi?.length ? piuVicino(p, pesi) : p);
+  const sali = (p, testo) => {
+    const su = tacca(p, 1, passo, pesi);
+    return su === null ? { peso: vicino(p), azione: 'tieni', testo: 'Sei al peso più alto della macchina: tienilo.' } : { peso: su, azione: 'sali', testo };
+  };
   if (!esercizio.carico) return { peso: null, azione: 'nessuno', testo: '' };
   const ultima = ultimaVolta(sedute, esercizio.id);
   if (!ultima) return { peso: null, azione: 'trova', testo: 'Prima volta: parti leggero e trova il peso.' };
@@ -98,23 +160,28 @@ export function suggerimento(esercizio, sedute, oggi, compagni = [esercizio.id])
     return { peso: null, azione: 'riparti', testo: 'Pausa lunga: riparti leggero e ritrova il peso.' };
   }
   if (pausa >= PAUSA_RIDUCI || giorniFra(ultima.inizio, oggi) >= PAUSA_RIPARTI) {
-    return { peso: arrotonda(peso * 0.9, esercizio.passo), azione: 'riduci', testo: 'Non lo fai da un po\': riparti da circa il 90%.' };
+    return { peso: arrotonda(peso * 0.9, passo, pesi), azione: 'riduci', testo: 'Non lo fai da un po\': riparti da circa il 90%.' };
   }
 
   const regola = esercizio.fasi[ultima.fase];
   if (ultima.fase === 1) {
     return serie.at(-1).reps >= regola.max && serie.at(-1).rir > 4
-      ? { peso: peso + esercizio.passo, azione: 'sali', testo: 'Era troppo leggero: sali di una tacca.' }
-      : { peso, azione: 'tieni', testo: 'Tieni questo peso e cura la tecnica.' };
+      ? sali(peso, 'Era troppo leggero: sali di una tacca.')
+      : { peso: vicino(peso), azione: 'tieni', testo: 'Tieni questo peso e cura la tecnica.' };
   }
   if (serie.some((s) => s.peso >= peso && s.reps < regola.min)) {
     const prima = concluse(sedute).flatMap((s) => s.serie[esercizio.id] ?? []).map((s) => s.peso).filter((p) => p < peso).at(-1);
-    return { peso: prima ?? Math.max(esercizio.passo, peso - esercizio.passo), azione: 'scendi', testo: `Sotto le ${regola.min} ripetizioni: torna al peso precedente.` };
+    return { peso: vicino(prima ?? tacca(peso, -1, passo, pesi) ?? peso), azione: 'scendi', testo: `Sotto le ${regola.min} ripetizioni: torna al peso precedente.` };
   }
   const pronto = serie.length >= regola.serie && serie.every((s) => s.peso >= peso && s.reps >= regola.max && s.rir >= 2);
-  return pronto
-    ? { peso: peso + esercizio.passo, azione: 'sali', testo: 'Tutte le serie al massimo: sali di una tacca.' }
-    : { peso, azione: 'tieni', testo: `Tieni il peso e punta a ${regola.max} ripetizioni in ogni serie.` };
+  if (pronto) return sali(peso, 'Tutte le serie al massimo: sali di una tacca.');
+  if (fermo(esercizio, sedute)) {
+    const giu = alleggerisci(peso, passo, pesi);
+    return giu === null
+      ? { peso: vicino(peso), azione: 'tieni', testo: `Fermo da ${STALLO} sedute, ma è già il peso più basso: cura la tecnica.` }
+      : { peso: giu, azione: 'scarica', testo: `Fermo da ${STALLO} sedute: alleggerisci, poi risali una tacca alla volta.` };
+  }
+  return { peso: vicino(peso), azione: 'tieni', testo: `Tieni il peso e punta a ${regola.max} ripetizioni in ogni serie.` };
 }
 
 export function storicoEsercizio(sedute, id) {
@@ -149,6 +216,18 @@ export function indiceForza(sedute, scheda) {
 export function leggiNumero(testo) {
   const t = String(testo).trim().replace(',', '.');
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+
+/** Pesi delle macchine nel backup: facoltativi, `null` nei backup che non li hanno. */
+export function validaMacchine(dati) {
+  if (dati?.macchine === undefined) return null;
+  const errore = () => { throw new Error('Il backup contiene pesi delle macchine non validi.'); };
+  if (typeof dati.macchine !== 'object' || dati.macchine === null || Array.isArray(dati.macchine)) errore();
+  return Object.fromEntries(Object.entries(dati.macchine).map(([id, pesi]) => {
+    const buoni = /^[a-z0-9-]+$/.test(id) && Array.isArray(pesi) && pesi.length > 0
+      && pesi.every((p, i) => typeof p === 'number' && p > 0 && p <= 500 && (!i || p > pesi[i - 1]));
+    return buoni ? [id, [...pesi]] : errore();
+  }));
 }
 
 /** Controlla un backup prima di importarlo: restituisce una copia pulita o lancia un errore leggibile. */

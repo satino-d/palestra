@@ -22,7 +22,7 @@
       ]
     },
     {
-      "id": "leg-press-una-gamba", "alternativaDi": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press a una gamba",
+      "id": "leg-press-una-gamba", "macchina": "leg-press", "alternativaDi": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press a una gamba",
       "foto": "foto/leg-press-una-gamba.jpg", "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce, stabilità del bacino",
       "carico": true, "indice": true, "passo": 5, "recupero": 90, "perLato": true,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },
@@ -66,7 +66,7 @@
       ]
     },
     {
-      "id": "alzate-posteriori", "alternativaDi": "rematore", "blocco": 2, "sigla": "2b", "nome": "Alzate posteriori alla macchina",
+      "id": "alzate-posteriori", "macchina": "pectoral-machine", "alternativaDi": "rematore", "blocco": 2, "sigla": "2b", "nome": "Alzate posteriori alla macchina",
       "foto": "foto/alzate-posteriori.jpg", "muscoli": "Alta schiena, spalle dietro", "secondari": "Trapezio",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60, "primo": true,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 10, "max": 15 } },
@@ -131,7 +131,7 @@
       ]
     },
     {
-      "id": "passi-laterali-cavo", "alternativaDi": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Passi laterali al cavo",
+      "id": "passi-laterali-cavo", "macchina": "pallof-press", "alternativaDi": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Passi laterali al cavo",
       "foto": "foto/passi-laterali-cavo.jpg", "muscoli": "Addome e obliqui", "secondari": "Glutei, spalle",
       "carico": true, "indice": false, "passo": 2.5, "recupero": 0, "perLato": true,
       "fasi": { "1": { "serie": 2, "min": 5, "max": 5 }, "2": { "serie": 2, "min": 5, "max": 5 } },

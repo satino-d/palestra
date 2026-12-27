@@ -15,6 +15,7 @@ const sicuro = (t) => String(t).replace(/[&<>"']/g, (x) => `&#${x.charCodeAt(0)}
 
 let scheda;
 let sedute = [];
+let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l'app
 let avviso = '';
 let pagina = 'oggi';
 let aperto = null;          // esercizio espanso
@@ -27,7 +28,10 @@ function carica() {
   let grezzo = null;
   try {
     grezzo = localStorage.getItem(CHIAVE);
-    if (grezzo) sedute = c.validaBackup(JSON.parse(grezzo));
+    if (grezzo) {
+      const dati = JSON.parse(grezzo);
+      [sedute, macchine] = [c.validaBackup(dati), c.validaMacchine(dati) ?? {}];
+    }
   } catch {
     if (grezzo) try { localStorage.setItem(`${CHIAVE}-danneggiato`, grezzo); } catch { /* memoria non disponibile */ }
     avviso = 'Non riesco a leggere i dati salvati. Se hai un backup, importalo dalla sezione Dati.';
@@ -45,7 +49,7 @@ function salva() {
 const leggiChiave = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const statoBackup = () => c.statoBackup(sedute, leggiChiave(CHIAVE_BACKUP), leggiChiave(CHIAVE_MODIFICATO) === '1');
 const segnaModificato = () => { try { localStorage.setItem(CHIAVE_MODIFICATO, '1'); } catch { /* memoria non disponibile */ } };
-const pacchetto = () => ({ app: 'palestra', versione: 1, sedute });
+const pacchetto = () => ({ app: 'palestra', versione: 1, sedute, macchine });
 
 // ---------- Stato ----------
 const inCorso = () => sedute.find((s) => !s.fine);
@@ -56,7 +60,8 @@ const esercizio = (id) => scheda.esercizi.find((e) => e.id === id);
 const nomeDi = (id) => esercizio(id)?.nome ?? id;
 const diOggi = () => c.esercizi(scheda, sedute, inCorso()?.serie, scelte);
 const compagni = (e) => scheda.esercizi.filter((x) => c.gruppo(x) === c.gruppo(e)).map((x) => x.id);
-const suggerito = (e) => c.suggerimento(e, sedute, adesso(), compagni(e));
+const pesiDi = (e) => macchine[c.macchina(e)] ?? null;
+const suggerito = (e) => c.suggerimento(e, sedute, adesso(), compagni(e), pesiDi(e));
 const prossimo = () => c.prossimoEsercizio(
   { ...scheda, esercizi: diOggi().filter((e) => !saltati.has(e.id)) }, faseAttuale(), inCorso()?.serie ?? {});
 
@@ -99,7 +104,8 @@ function cartaEsercizio(e) {
       <div class="errore" role="alert"></div>
       <button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>
       ${altro && !fatte.length ? `<button class="secondario" data-cambia="${altro.id}">Cambia con: ${sicuro(altro.nome)}</button>` : ''}
-      ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}`;
+      ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}
+      ${e.carico ? cartaPesi(e) : ''}`;
   }
   return `<section class="carta ${fatte.length >= regola.serie ? 'fatto' : ''} ${espanso ? 'attivo' : ''}" data-es="${e.id}">
     ${fotoGrande ? `<img class="foto" src="${sicuro(e.foto)}" alt="${sicuro(e.nome)}: posizione dell'esercizio" width="960" height="720">` : ''}
@@ -108,6 +114,26 @@ function cartaEsercizio(e) {
       <span><h2>${sicuro(e.nome)}</h2>${e.muscoli ? `<span class="muscoli">${sicuro(e.muscoli)}</span>` : ''}<span class="dose">${prescrizione}${saltati.has(e.id) ? ' · saltato' : ''}</span></span>
       <span class="tacche" role="img" aria-label="${fatte.length} serie su ${regola.serie}">${Array.from({ length: Math.max(regola.serie, fatte.length) }, (_, i) => `<i class="${i < fatte.length ? 'piena' : ''}"></i>`).join('')}</span>
     </button>${corpo}</section>`;
+}
+
+function cartaPesi(e) {
+  const pesi = pesiDi(e);
+  const altri = scheda.esercizi.filter((x) => x.id !== e.id && c.macchina(x) === c.macchina(e));
+  return `<details class="pesi"><summary>Pesi della macchina${pesi ? '' : ': da scrivere'}</summary>
+    <p>${pesi ? `Ora: ${pesi.map(kg).join(' · ')} kg.` : `Per ora vado a tacche di ${kg(e.passo)} kg, che sono un'ipotesi.`}${altri.length ? ` Valgono anche per: ${altri.map((x) => sicuro(x.nome)).join(', ')}.` : ''}</p>
+    <label for="pesi-${e.id}">Scrivili separati da uno spazio, per esempio «5 11 18,5» o «5-50 ogni 5»</label>
+    <textarea id="pesi-${e.id}" rows="2" autocomplete="off">${pesi ? pesi.map((p) => String(p).replace('.', ',')).join(' ') : ''}</textarea>
+    <div class="errore" role="alert"></div>
+    <button class="secondario" data-salva-pesi>Salva i pesi</button></details>`;
+}
+
+function salvaPesi(e, riquadro) {
+  const pesi = c.leggiPesi(riquadro.querySelector('textarea').value);
+  if (!pesi) { riquadro.querySelector('.pesi .errore').textContent = 'Non capisco: solo numeri fino a 500, separati da uno spazio.'; return; }
+  if (pesi.length) macchine[c.macchina(e)] = pesi; else delete macchine[c.macchina(e)];
+  // Il peso proposto si ricalcola, ma non si tocca un esercizio già iniziato.
+  for (const x of scheda.esercizi) if (c.macchina(x) === c.macchina(e) && !serieDi(x.id).length) delete bozze[x.id];
+  segnaModificato(); salva(); disegna();
 }
 
 const campo = (nome, etichetta, valore, tastiera) => `<div class="campo">
@@ -282,7 +308,7 @@ function testoBackup() {
   const { nuove, daEsportare, ultimo } = statoBackup();
   const quando = ultimo ? `Ultima esportazione: ${breve(ultimo)}. ` : '';
   if (nuove) return `<span class="forte">${nuove} ${nuove === 1 ? 'seduta' : 'sedute'} da esportare.</span> ${quando}`;
-  if (daEsportare) return `<span class="forte">Le sedute sono cambiate dopo l'ultima esportazione.</span> ${quando}`;
+  if (daEsportare) return `<span class="forte">I dati sono cambiati dopo l'ultima esportazione.</span> ${quando}`;
   return quando || 'Nessuna seduta conclusa.';
 }
 
@@ -329,8 +355,11 @@ async function esporta() {
 
 async function importa(file) {
   try {
-    const nuove = c.validaBackup(JSON.parse(await file.text()));
+    const dati = JSON.parse(await file.text());
+    const nuove = c.validaBackup(dati);
+    const nuoveMacchine = c.validaMacchine(dati);
     if (sedute.length && !confirm(`Sostituire le ${sedute.length} sedute presenti con le ${nuove.length} del backup?`)) return;
+    macchine = nuoveMacchine ?? macchine; // i backup vecchi non hanno i pesi: restano quelli presenti
     sedute = nuove; bozze = {}; scelte = {}; saltati.clear(); aperto = null;
     segnaModificato();
     if (salva()) alert(`Importate ${nuove.length} sedute.`);
@@ -359,8 +388,9 @@ document.addEventListener('click', (ev) => {
   if (d.vai) { pagina = d.vai; disegna(); scrollTo(0, 0); }
   else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); }
   else if (d.passo) {
-    const passo = d.campo === 'peso' ? e.passo : 1;
-    const valore = Math.max(passo, (c.leggiNumero(bozza(e)[d.campo]) ?? 0) + Number(d.passo) * passo);
+    const ora = c.leggiNumero(bozza(e)[d.campo]) ?? 0;
+    const [passo, pesi] = d.campo === 'peso' ? [e.passo, pesiDi(e)] : [1, null];
+    const valore = c.tacca(ora, Number(d.passo), passo, pesi) ?? (ora || (pesi?.[0] ?? passo));
     const input = riquadro.querySelector(`input[data-campo=${d.campo}]`);
     input.value = bozza(e)[d.campo] = String(valore).replace('.', ',');
   } else if (d.rir) {
@@ -368,6 +398,7 @@ document.addEventListener('click', (ev) => {
     riquadro.querySelectorAll('[data-rir]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     riquadro.querySelector('.errore').textContent = '';
   } else if ('registra' in d) registra(e, riquadro);
+  else if ('salvaPesi' in d) salvaPesi(e, riquadro);
   else if ('salta' in d) { saltati.add(e.id); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
   else if (d.cambia) { scelte[c.gruppo(e)] = d.cambia; saltati.delete(e.id); aperto = d.cambia; disegna(); mostraAperto(); }
   else if (d.togli) {
