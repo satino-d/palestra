@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.6'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
+const VERSIONE = '2026-12-27.7'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
@@ -269,7 +269,7 @@ function vistaOggi() {
         ${corrente ? `<p id="orologio">${testoOrologio()}</p>` : ''}</div>
       ${anello(fatte, previste)}
     </header>
-    <p>${sicuro(fase.obiettivo)}</p>
+    ${fase.obiettivo ? `<p>${sicuro(fase.obiettivo)}</p>` : ''}
     ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
     ${settimane ? `<p class="forte">${settimane === 1 ? '1 settimana' : `${settimane} settimane di fila`}${questa ? ', questa compresa.' : `. ${corrente ? 'Con questa seduta' : 'Con una seduta entro domenica'} diventano ${settimane + 1}.`}</p>` : ''}
     ${calendario()}

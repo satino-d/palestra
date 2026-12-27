@@ -4,7 +4,7 @@
   "durata": 45,
   "avvertenza": "Fermati in caso di dolore: riduci peso o ampiezza e, se torna, salta l'esercizio.",
   "fasi": [
-    { "id": 1, "nome": "Fase 1: tecnica", "sedute": 4, "obiettivo": "Impara i movimenti e trova i pesi. Tieni 3-4 ripetizioni di riserva." },
+    { "id": 1, "nome": "Fase 1: tecnica", "sedute": 4 },
     { "id": 2, "nome": "Fase 2: forza", "sedute": null, "obiettivo": "Fermati quando ne avresti ancora 2 (RIR 2). Sali di una tacca alla volta." }
   ],
   "riscaldamento": { "minuti": 6, "testo": "5 minuti di cyclette o ellittica facile, poi 1 minuto di mobilità di anche e spalle." },
