@@ -153,7 +153,8 @@ function registra(e, riquadro) {
     sedute.push(s);
     navigator.storage?.persist?.();
   }
-  (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null });
+  (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null, ora: b.ora ?? adesso() });
+  delete b.ora;
   salva();
   b.rir = null;
   if (e.recupero) avviaTimer(e.recupero); else fermaTimer();
@@ -363,7 +364,7 @@ document.addEventListener('click', (ev) => {
   else if (d.togli) {
     // La serie torna nei campi, così si corregge e si registra di nuovo.
     const [s] = inCorso().serie[e.id].splice(Number(d.togli), 1);
-    bozze[e.id] = { peso: s.peso === null ? '' : String(s.peso).replace('.', ','), reps: String(s.reps), rir: s.rir };
+    bozze[e.id] = { peso: s.peso === null ? '' : String(s.peso).replace('.', ','), reps: String(s.reps), rir: s.rir, ora: s.ora }; // una correzione tiene l'ora originale
     salva(); disegna();
   } else if ('concludi' in d) concludi();
   else if (d.timer) { if (d.timer === '0') fermaTimer(); else avviaTimer(Math.max(0, (fineTimer - Date.now()) / 1000) + Number(d.timer)); }

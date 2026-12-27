@@ -147,6 +147,7 @@ export function validaBackup(dati) {
         peso: x?.peso === null ? null : numero(x?.peso),
         reps: numero(x?.reps),
         rir: x?.rir === null ? null : numero(x?.rir),
+        ...(x?.ora === undefined ? {} : { ora: data(x.ora) }), // fine della serie; manca nei backup fino al 27/12/2026
       }));
     }
     return { inizio: data(s.inizio), fine: s.fine === null ? null : data(s.fine), fase: s.fase, serie };
