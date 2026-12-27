@@ -27,6 +27,30 @@ export function giorniDallUltima(sedute, oggi) {
   return ultima ? giorniFra(ultima.inizio, oggi) : null;
 }
 
+// Settimane da lunedì a domenica, contate dal calendario locale: il 5 gennaio 1970 era un lunedì.
+const settimana = (d) => { const x = new Date(d); return Math.floor((Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / GIORNO - 4) / 7); };
+
+/** Settimane consecutive con almeno una seduta conclusa. Quella in corso non interrompe la serie finché non finisce. */
+export function settimaneDiFila(sedute, oggi) {
+  const fatte = new Set(concluse(sedute).map((s) => settimana(s.inizio)));
+  const ora = settimana(oggi);
+  const questa = fatte.has(ora);
+  let n = 0;
+  for (let k = questa ? ora : ora - 1; fatte.has(k); k--) n += 1;
+  return { settimane: n, questa };
+}
+
+export const RECUPERO_EXTRA = 30; // secondi in più dopo una serie quasi al limite (RIR 0 o 1)
+export function recupero(esercizio, rir) {
+  return esercizio.recupero && rir !== null && rir <= 1 ? esercizio.recupero + RECUPERO_EXTRA : esercizio.recupero;
+}
+
+/** La nota dell'ultima volta: non si va più indietro, perché una nota vecchia non dice com'è adesso. */
+export function ultimaNota(sedute, id) {
+  const s = concluse(sedute).filter((x) => x.serie[id]?.length || x.note?.[id]).at(-1);
+  return s?.note?.[id] ? { data: s.inizio, testo: s.note[id] } : null;
+}
+
 /** Fase della prossima seduta: le prime N sono di tecnica; dopo una pausa lunga il conto riparte. */
 export function faseCorrente(sedute, scheda, oggi) {
   const fatte = concluse(sedute);
@@ -230,6 +254,16 @@ export function validaMacchine(dati) {
   }));
 }
 
+export const LUNGHEZZA_NOTA = 300;
+const testi = (x, cosa) => {
+  const errore = () => { throw new Error(`Il backup contiene ${cosa} non valide.`); };
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) errore();
+  return Object.fromEntries(Object.entries(x).map(([id, t]) => (
+    /^[a-z0-9-]+$/.test(id) && typeof t === 'string' && t.length <= LUNGHEZZA_NOTA ? [id, t] : errore())));
+};
+/** Regolazioni delle macchine nel backup: facoltative, `null` nei backup che non le hanno. */
+export const validaRegolazioni = (dati) => (dati?.regolazioni === undefined ? null : testi(dati.regolazioni, 'regolazioni'));
+
 /** Controlla un backup prima di importarlo: restituisce una copia pulita o lancia un errore leggibile. */
 export function validaBackup(dati) {
   const errore = (m) => { throw new Error(m); };
@@ -250,7 +284,7 @@ export function validaBackup(dati) {
         ...(x?.ora === undefined ? {} : { ora: data(x.ora) }), // fine della serie; manca nei backup fino al 27/12/2026
       }));
     }
-    return { inizio: data(s.inizio), fine: s.fine === null ? null : data(s.fine), fase: s.fase, serie };
+    return { inizio: data(s.inizio), fine: s.fine === null ? null : data(s.fine), fase: s.fase, serie, ...(s.note === undefined ? {} : { note: testi(s.note, 'note') }) };
   });
   if (new Set(sedute.map((s) => s.inizio)).size !== sedute.length) errore('Il backup contiene sedute doppie.');
   if (sedute.filter((s) => !s.fine).length > 1) errore('Il backup contiene più sedute aperte.');

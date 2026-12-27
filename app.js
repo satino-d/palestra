@@ -16,6 +16,7 @@ const sicuro = (t) => String(t).replace(/[&<>"']/g, (x) => `&#${x.charCodeAt(0)}
 let scheda;
 let sedute = [];
 let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l'app
+let regolazioni = {};        // sedile, schienale e simili, per esercizio
 let avviso = '';
 let pagina = 'oggi';
 let aperto = null;          // esercizio espanso
@@ -30,7 +31,7 @@ function carica() {
     grezzo = localStorage.getItem(CHIAVE);
     if (grezzo) {
       const dati = JSON.parse(grezzo);
-      [sedute, macchine] = [c.validaBackup(dati), c.validaMacchine(dati) ?? {}];
+      [sedute, macchine, regolazioni] = [c.validaBackup(dati), c.validaMacchine(dati) ?? {}, c.validaRegolazioni(dati) ?? {}];
     }
   } catch {
     if (grezzo) try { localStorage.setItem(`${CHIAVE}-danneggiato`, grezzo); } catch { /* memoria non disponibile */ }
@@ -49,7 +50,7 @@ function salva() {
 const leggiChiave = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const statoBackup = () => c.statoBackup(sedute, leggiChiave(CHIAVE_BACKUP), leggiChiave(CHIAVE_MODIFICATO) === '1');
 const segnaModificato = () => { try { localStorage.setItem(CHIAVE_MODIFICATO, '1'); } catch { /* memoria non disponibile */ } };
-const pacchetto = () => ({ app: 'palestra', versione: 1, sedute, macchine });
+const pacchetto = () => ({ app: 'palestra', versione: 1, sedute, macchine, regolazioni });
 
 // ---------- Stato ----------
 const inCorso = () => sedute.find((s) => !s.fine);
@@ -90,11 +91,14 @@ function cartaEsercizio(e) {
     const b = bozza(e);
     const ultima = c.ultimaVolta(sedute, e.id);
     const sugg = suggerito(e);
+    const nota = c.ultimaNota(sedute, e.id);
     const altro = esercizio(compagni(e).find((id) => id !== e.id));
     corpo = `
       ${e.secondari ? `<p class="tenue">Lavorano anche: ${sicuro(e.secondari)}.</p>` : ''}
       <details ${fatte.length ? '' : 'open'}><summary>Come si fa</summary><ul>${e.istruzioni.map((t) => `<li>${sicuro(t)}</li>`).join('')}</ul></details>
       ${ultima ? `<p class="tenue">Ultima volta (${breve(ultima.inizio)}): ${ultima.serie[e.id].map((s) => unaSerie(e, s)).join(' | ')}</p>` : ''}
+      ${regolazioni[e.id] ? `<p class="regolazioni"><span class="forte">Regolazioni:</span> ${sicuro(regolazioni[e.id])}</p>` : ''}
+      ${nota ? `<p class="nota"><span class="forte">Nota del ${breve(nota.data)}:</span> ${sicuro(nota.testo)}</p>` : ''}
       ${sugg.testo ? `<p class="forte">${sugg.peso === null ? '' : `Oggi ${kg(sugg.peso)} kg. `}${sugg.testo}</p>` : ''}
       ${fatte.length ? `<div class="serie">${fatte.map((s, i) => `<button data-togli="${i}" aria-label="Correggi la serie ${i + 1}">${i + 1}. ${unaSerie(e, s)} ✕</button>`).join('')}</div>` : ''}
       ${e.carico ? campo('peso', 'Peso (kg)', b.peso, 'decimal') : ''}
@@ -105,6 +109,7 @@ function cartaEsercizio(e) {
       <button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>
       ${altro && !fatte.length ? `<button class="secondario" data-cambia="${altro.id}">Cambia con: ${sicuro(altro.nome)}</button>` : ''}
       ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}
+      ${cartaNote(e)}
       ${e.carico ? cartaPesi(e) : ''}`;
   }
   return `<section class="carta ${fatte.length >= regola.serie ? 'fatto' : ''} ${espanso ? 'attivo' : ''}" data-es="${e.id}">
@@ -114,6 +119,26 @@ function cartaEsercizio(e) {
       <span><h2>${sicuro(e.nome)}</h2>${e.muscoli ? `<span class="muscoli">${sicuro(e.muscoli)}</span>` : ''}<span class="dose">${prescrizione}${saltati.has(e.id) ? ' · saltato' : ''}</span></span>
       <span class="tacche" role="img" aria-label="${fatte.length} serie su ${regola.serie}">${Array.from({ length: Math.max(regola.serie, fatte.length) }, (_, i) => `<i class="${i < fatte.length ? 'piena' : ''}"></i>`).join('')}</span>
     </button>${corpo}</section>`;
+}
+
+function cartaNote(e) {
+  const area = (tipo, etichetta, esempio, valore) => `<label for="${tipo}-${e.id}">${etichetta}</label>
+    <textarea id="${tipo}-${e.id}" data-testo="${tipo}" rows="2" maxlength="${c.LUNGHEZZA_NOTA}" placeholder="${esempio}">${sicuro(valore ?? '')}</textarea>`;
+  return `<details class="pesi"><summary>Note e regolazioni</summary>
+    ${e.carico ? area('regolazioni', 'Regolazioni della macchina, valgono ogni volta', 'Sedile 4, schienale 2', regolazioni[e.id]) : ''}
+    ${inCorso() ? area('note', 'Com\'è andata oggi', 'Per esempio: ginocchio ok', inCorso().note?.[e.id]) : '<p class="tenue">La nota di oggi si può scrivere dopo la prima serie della seduta.</p>'}
+    <p class="tenue">Si salvano mentre scrivi.</p></details>`;
+}
+
+function salvaTesto(e, tipo, valore) {
+  const s = inCorso();
+  if (tipo === 'note' && !s) return;
+  const dove = tipo === 'note' ? (s.note ??= {}) : regolazioni;
+  const testo = valore.trim().slice(0, c.LUNGHEZZA_NOTA);
+  if (testo) dove[e.id] = testo; else delete dove[e.id];
+  if (s?.note && !Object.keys(s.note).length) delete s.note;
+  if (tipo === 'regolazioni') segnaModificato();
+  salva();
 }
 
 function cartaPesi(e) {
@@ -154,6 +179,7 @@ function vistaOggi() {
   const f = c.faseCorrente(sedute, scheda, adesso());
   const fase = scheda.fasi.find((x) => x.id === faseAttuale());
   const pausa = c.giorniDallUltima(sedute, adesso());
+  const { settimane, questa } = c.settimaneDiFila(sedute, adesso());
   const oggi = diOggi();
   const previste = oggi.reduce((t, e) => t + e.fasi[fase.id].serie, 0);
   const fatte = oggi.reduce((t, e) => t + Math.min(serieDi(e.id).length, e.fasi[fase.id].serie), 0);
@@ -165,6 +191,7 @@ function vistaOggi() {
     </header>
     <p>${sicuro(fase.obiettivo)}</p>
     ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
+    ${settimane ? `<p class="forte">${settimane === 1 ? '1 settimana' : `${settimane} settimane di fila`}${questa ? ', questa compresa.' : `. ${corrente ? 'Con questa seduta' : 'Con una seduta entro domenica'} diventano ${settimane + 1}.`}</p>` : ''}
     ${!corrente && statoBackup().daEsportare ? `<div class="carta"><h2>Backup da esportare</h2><p>${testoBackup()}</p><button class="secondario" data-vai="dati">Vai a Dati</button></div>` : ''}
     <div class="carta"><h2>Riscaldamento, ${scheda.riscaldamento.minuti} minuti</h2><p>${sicuro(scheda.riscaldamento.testo)}</p></div>
     ${oggi.map(cartaEsercizio).join('')}
@@ -190,8 +217,9 @@ function registra(e, riquadro) {
   (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null, ora: b.ora ?? adesso() });
   delete b.ora;
   salva();
+  const riposo = c.recupero(e, b.rir);
   b.rir = null;
-  if (e.recupero) avviaTimer(e.recupero); else fermaTimer();
+  if (riposo) avviaTimer(riposo); else fermaTimer();
   tieniAcceso();
   aperto = prossimo();
   disegna();
@@ -215,9 +243,9 @@ function concludi() {
 const mostraAperto = () => document.querySelector('.attivo')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 // ---------- Recupero ----------
-let durataTimer = 1; let fineTimer = 0; let ticchettio; let audio; let blocco;
+let durataTimer = 1; let fineTimer = 0; let ticchettio; let suonato = false; let audio; let blocco;
 function avviaTimer(secondi) {
-  fineTimer = Date.now() + secondi * 1000; durataTimer = Math.max(secondi, 1);
+  fineTimer = Date.now() + secondi * 1000; durataTimer = Math.max(secondi, 1); suonato = false;
   preparaAudio();
   clearInterval(ticchettio);
   ticchettio = setInterval(aggiornaTimer, 250);
@@ -228,9 +256,11 @@ function avviaTimer(secondi) {
 }
 function aggiornaTimer() {
   const resto = Math.ceil((fineTimer - Date.now()) / 1000);
-  barraTimer.querySelector('output').textContent = resto > 0 ? `Recupero ${Math.floor(resto / 60)}:${String(resto % 60).padStart(2, '0')}` : 'Vai con la prossima';
+  const tempo = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  barraTimer.querySelector('output').textContent = resto > 0 ? `Recupero ${tempo(resto)}` : `Vai! +${tempo(-resto)}`;
   barraTimer.style.setProperty('--resto', Math.max(0, Math.min(1, (fineTimer - Date.now()) / 1000 / durataTimer)));
-  if (resto <= 0) { clearInterval(ticchettio); barraTimer.classList.add('finito'); suona(); }
+  if (resto <= 0 && !suonato) { suonato = true; barraTimer.classList.add('finito'); suona(); }
+  if (resto <= -600) clearInterval(ticchettio); // dopo 10 minuti smette di contare
 }
 function fermaTimer() { clearInterval(ticchettio); barraTimer.hidden = true; }
 // Su iPhone il suono parte solo se l'audio è stato avviato da un tocco, e la modalità silenziosa lo spegne.
@@ -329,7 +359,7 @@ function vistaDati() {
     </div>
     <div class="carta"><h2>Sedute</h2>
       ${[...fatte].reverse().map((s) => `<details class="seduta"><summary>${breve(s.inizio)}, fase ${s.fase}</summary>
-        ${Object.entries(s.serie).filter(([, l]) => l.length).map(([id, l]) => `<p><span class="forte">${sicuro(nomeDi(id))}</span><br>${l.map((x) => unaSerie(esercizio(id), x)).join(' | ')}</p>`).join('')}
+        ${Object.entries(s.serie).filter(([, l]) => l.length).map(([id, l]) => `<p><span class="forte">${sicuro(nomeDi(id))}</span><br>${l.map((x) => unaSerie(esercizio(id), x)).join(' | ')}${s.note?.[id] ? `<br>Nota: ${sicuro(s.note[id])}` : ''}</p>`).join('')}
         <button class="pericolo" data-elimina="${s.inizio}">Elimina questa seduta</button></details>`).join('') || '<p>Ancora nessuna.</p>'}
     </div>
     <p class="tenue">I dati restano su questo telefono: l'app non li invia a nessuno.</p>`;
@@ -358,8 +388,10 @@ async function importa(file) {
     const dati = JSON.parse(await file.text());
     const nuove = c.validaBackup(dati);
     const nuoveMacchine = c.validaMacchine(dati);
+    const nuoveRegolazioni = c.validaRegolazioni(dati);
     if (sedute.length && !confirm(`Sostituire le ${sedute.length} sedute presenti con le ${nuove.length} del backup?`)) return;
-    macchine = nuoveMacchine ?? macchine; // i backup vecchi non hanno i pesi: restano quelli presenti
+    macchine = nuoveMacchine ?? macchine; // i backup vecchi non hanno pesi e regolazioni: restano quelli presenti
+    regolazioni = nuoveRegolazioni ?? regolazioni;
     sedute = nuove; bozze = {}; scelte = {}; saltati.clear(); aperto = null;
     segnaModificato();
     if (salva()) alert(`Importate ${nuove.length} sedute.`);
@@ -420,6 +452,7 @@ document.addEventListener('pointerover', (ev) => {
 });
 document.addEventListener('input', (ev) => {
   const es = ev.target.closest('[data-es]');
+  if (es && ev.target.dataset.testo) salvaTesto(esercizio(es.dataset.es), ev.target.dataset.testo, ev.target.value);
   if (es && ev.target.dataset.campo) bozza(esercizio(es.dataset.es))[ev.target.dataset.campo] = ev.target.value;
 });
 document.addEventListener('change', (ev) => {

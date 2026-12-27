@@ -45,6 +45,9 @@ li { margin: 4px 0; }
 .campo button { height: 50px; border-radius: 12px; background: var(--velo); font-size: 24px; }
 .campo input { width: 100%; height: 50px; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); color: inherit; text-align: center; font: 600 21px -apple-system, system-ui, sans-serif; }
 .pesi { margin-top: 14px; }
+.pesi label { display: block; margin-top: 8px; }
+.nota { border-left: 3px solid var(--caldo); padding-left: 10px; }
+.nota, .regolazioni { overflow-wrap: anywhere; }
 .pesi textarea { width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); color: inherit; padding: 10px; font: 17px/1.4 -apple-system, system-ui, sans-serif; }
 .rir { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
 .rir button { height: 46px; border-radius: 10px; background: var(--velo); font-weight: 600; }
