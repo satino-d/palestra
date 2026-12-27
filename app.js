@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.3'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
+const VERSIONE = '2026-12-27.4'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
@@ -20,6 +20,7 @@ let sedute = [];
 let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l'app
 let regolazioni = {};        // sedile, schienale e simili, per esercizio
 let avviso = '';
+let nonSalvato = false;     // l'ultimo salvataggio è fallito: i dati sono solo in memoria
 let pagina = 'oggi';
 let calendarioAperto = false;
 let meseScelto = 0;          // calendario: 0 = mese corrente, -1 = quello prima
@@ -47,8 +48,10 @@ function carica() {
 function salva() {
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(pacchetto()));
+    nonSalvato = false;
     return true;
   } catch {
+    nonSalvato = true;
     avviso = 'ATTENZIONE: non riesco a salvare. Esporta subito un backup dalla sezione Dati.';
     return false;
   }
@@ -106,13 +109,17 @@ function cartaEsercizio(e) {
       ${regolazioni[e.id] ? `<p class="regolazioni"><span class="forte">Regolazioni:</span> ${sicuro(regolazioni[e.id])}</p>` : ''}
       ${nota ? `<p class="nota"><span class="forte">Nota del ${breve(nota.data)}:</span> ${sicuro(nota.testo)}</p>` : ''}
       ${sugg.testo ? `<p class="forte">${sugg.peso === null ? '' : `Oggi ${kg(sugg.peso)} kg. `}${sugg.testo}</p>` : ''}
-      ${fatte.length ? `<div class="serie">${fatte.map((s, i) => `<button data-togli="${i}" aria-label="Correggi la serie ${i + 1}">${i + 1}. ${unaSerie(e, s)} ✕</button>`).join('')}</div>` : ''}
+      ${fatte.length ? `<div class="serie">${fatte.map((s, i) => `<button data-togli="${i}" aria-label="Correggi la serie ${i + 1}" aria-pressed="${b.indice === i}">${i + 1}. ${unaSerie(e, s)} ✎</button>`).join('')}</div>` : ''}
       ${e.carico ? campo('peso', 'Peso (kg)', b.peso, 'decimal') : ''}
       ${campo('reps', e.perLato ? 'Ripetizioni per lato' : 'Ripetizioni', b.reps, 'numeric')}
       ${e.carico ? `<p style="margin-top:14px">Quante ne avresti ancora fatte? (RIR)</p>
       <div class="rir">${[0, 1, 2, 3, 4, 5].map((n) => `<button data-rir="${n}" aria-pressed="${b.rir === n}">${n === 5 ? '5+' : n}</button>`).join('')}</div>` : ''}
       <div class="errore" role="alert"></div>
-      <button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>
+      ${b.indice === undefined
+        ? `<button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>`
+        : `<button class="primario" data-registra>Salva la serie ${b.indice + 1} corretta</button>
+      <button class="secondario" data-annulla-serie>Annulla la correzione</button>
+      <button class="pericolo" data-elimina-serie>Elimina la serie ${b.indice + 1}</button>`}
       ${altro && !fatte.length ? `<button class="secondario" data-cambia="${altro.id}">Cambia con: ${sicuro(altro.nome)}</button>` : ''}
       ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}
       ${cartaNote(e)}
@@ -264,14 +271,18 @@ function registra(e, riquadro) {
   if (e.carico && !peso) return errore('Scrivi il peso.');
   if (!reps || !Number.isInteger(reps)) return errore('Scrivi le ripetizioni.');
   if (e.carico && b.rir === null) return errore('Tocca quante ne avresti ancora fatte.');
+  if (b.indice !== undefined) { // correzione: stessa posizione e stessa ora, il recupero non riparte
+    const serie = serieDi(e.id);
+    serie[b.indice] = { ...serie[b.indice], peso, reps, rir: e.carico ? b.rir : null };
+    return fineCorrezioneSerie(e);
+  }
   let s = inCorso();
   if (!s) {
     s = { inizio: adesso(), fine: null, fase: faseAttuale(), serie: {} };
     sedute.push(s);
     navigator.storage?.persist?.();
   }
-  (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null, ora: b.ora ?? adesso() });
-  delete b.ora;
+  (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null, ora: adesso() });
   salva();
   aperto = prossimo();
   const riposo = c.recuperoDopo(e, b.rir, aperto, diOggi());
@@ -280,6 +291,22 @@ function registra(e, riquadro) {
   tieniAcceso();
   disegna();
   mostraAperto();
+}
+
+function fineCorrezioneSerie(e) {
+  delete bozze[e.id];
+  salva();
+  aperto = prossimo() ?? '';
+  disegna();
+  mostraAperto();
+}
+
+/** Dopo un salto: se tocca di nuovo all'ultimo esercizio fatto, parte il recupero che manca. */
+function dopoSalto() {
+  aperto = prossimo() ?? '';
+  const resto = inCorso() ? c.recuperoResiduo(diOggi(), inCorso(), aperto, adesso()) : 0;
+  if (resto > 0) avviaTimer(resto);
+  disegna(); mostraAperto();
 }
 
 function concludi() {
@@ -444,12 +471,14 @@ function vistaCorrezione() {
     <button class="secondario" data-annulla-correzione>Annulla</button>`;
 }
 function salvaCorrezione() {
+  const prima = sedute;
   try {
     const nuova = c.correggiSeduta(sedute.find((s) => s.inizio === correzione.inizio), correzione.righe, nomeDi);
     sedute = sedute.map((s) => (s.inizio === nuova.inizio ? nuova : s));
-    for (const id of Object.keys(bozze)) if (!serieDi(id).length) delete bozze[id]; // il peso proposto si ricalcola
+    if (!salva()) { sedute = prima; correzione.errore = 'Non riesco a salvare: le correzioni sono ancora qui, riprova.'; return; }
     correzione = null;
-    segnaModificato(); salva();
+    segnaModificato();
+    for (const id of Object.keys(bozze)) if (!serieDi(id).length) delete bozze[id]; // il peso proposto si ricalcola
   } catch (e) { correzione.errore = e.message; }
 }
 
@@ -480,21 +509,42 @@ function vistaDati() {
     <p class="tenue">I dati restano su questo telefono: l'app non li invia a nessuno.</p>`;
 }
 
-/** L'iPhone tiene l'app in memoria e riaprirla non la ricarica: qui si confronta la versione in uso con quella online. */
+// ---------- Aggiornamento ----------
+// sw.js scarica la versione nuova da parte, tutta o niente. Qui si decide quando passarci: mai con qualcosa a metà.
+let registrazione = null;
+let sostituita = false; // la versione nuova è attiva, ma la pagina è ancora la vecchia
+let richiesto = false;  // l'aggiornamento è stato chiesto con il pulsante
+const daNonPerdere = () => Boolean(inCorso() || correzione || nonSalvato);
+const aMeta = () => Boolean(daNonPerdere() || aperto || calendarioAperto || pagina === 'riepilogo' || saltati.size
+  || Object.keys(bozze).length || Object.keys(scelte).length);
+/** Passa alla versione nuova, se c'è e se si può. Il controllo si rifà subito prima di ricaricare. */
+function passaAllaNuova() {
+  if (richiesto ? daNonPerdere() : aMeta()) return false;
+  if (sostituita) location.reload();
+  else if (registrazione?.waiting) registrazione.waiting.postMessage('attiva');
+  else return false;
+  return true;
+}
+const scaricata = async (sw) => { while (sw.state === 'installing') await new Promise((ok) => sw.addEventListener('statechange', ok, { once: true })); return sw.state !== 'redundant'; };
 async function cercaAggiornamento(chiesto) {
-  let online;
-  try { online = (await (await fetch('app.js', { cache: 'no-cache' })).text()).match(/const VERSIONE = '([^']+)'/)?.[1]; } catch { /* senza rete */ }
   const esito = (t) => { const p = document.getElementById('esito-versione'); if (chiesto && p) p.textContent = t; };
-  if (!online) return esito('Non riesco a controllare: serve la rete.');
-  if (online === VERSIONE) return esito('Hai già l\'ultima versione.');
-  if (inCorso()) return esito('C\'è una versione nuova: si installa dopo aver concluso la seduta.');
-  // Da sola ricarica una volta per versione, così una rete lenta non la fa girare a vuoto.
-  try {
-    if (!chiesto && sessionStorage.getItem('palestra-provata') === online) return undefined;
-    sessionStorage.setItem('palestra-provata', online);
-  } catch { if (!chiesto) return undefined; }
-  location.reload();
+  richiesto = chiesto;
+  if (!registrazione) return esito('Non riesco a controllare: chiudi e riapri l\'app.');
+  try { await registrazione.update(); } catch { return esito('Non riesco a controllare: serve la rete.'); }
+  const nuova = registrazione.installing;
+  if (nuova) {
+    esito('Scarico la versione nuova…');
+    if (!await scaricata(nuova)) return esito('La versione nuova non è ancora completa: riprova tra qualche minuto.');
+  }
+  if (!registrazione.waiting && !sostituita) return esito('Hai già l\'ultima versione.');
+  if (!passaAllaNuova()) esito(nonSalvato ? 'C\'è una versione nuova, ma prima esporta un backup: gli ultimi dati non sono salvati.' : 'C\'è una versione nuova: si installa dopo aver concluso la seduta.');
   return undefined;
+}
+async function avviaAggiornamenti() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { sostituita = true; passaAllaNuova(); });
+  try { registrazione = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch { return; }
+  cercaAggiornamento(false);
 }
 
 async function esporta() {
@@ -569,19 +619,22 @@ document.addEventListener('click', (ev) => {
     riquadro.querySelector('.errore').textContent = '';
   } else if ('registra' in d) registra(e, riquadro);
   else if ('salvaPesi' in d) salvaPesi(e, riquadro);
-  else if (d.saltaOra) { saltati.add(d.saltaOra); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
+  else if (d.saltaOra) { saltati.add(d.saltaOra); dopoSalto(); }
   else if (d.correggi) { apriCorrezione(d.correggi); disegna(); scrollTo(0, 0); }
   else if (d.togliRiga) { correzione.righe[d.id].splice(Number(d.togliRiga), 1); disegna(); }
   else if (d.aggiungiRiga) { const l = correzione.righe[d.aggiungiRiga]; const { ora, ...copia } = l.at(-1); l.push(copia); disegna(); }
   else if ('salvaCorrezione' in d) { salvaCorrezione(); disegna(); if (!correzione) scrollTo(0, 0); }
   else if ('annullaCorrezione' in d) { correzione = null; disegna(); scrollTo(0, 0); }
-  else if ('salta' in d) { saltati.add(e.id); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
+  else if ('salta' in d) { saltati.add(e.id); dopoSalto(); }
   else if (d.cambia) { scelte[c.gruppo(e)] = d.cambia; saltati.delete(e.id); aperto = d.cambia; disegna(); mostraAperto(); }
   else if (d.togli) {
-    // La serie torna nei campi, così si corregge e si registra di nuovo.
-    const [s] = inCorso().serie[e.id].splice(Number(d.togli), 1);
-    bozze[e.id] = { peso: s.peso === null ? '' : String(s.peso).replace('.', ','), reps: String(s.reps), rir: s.rir, ora: s.ora }; // una correzione tiene l'ora originale
-    salva(); disegna();
+    // La serie torna nei campi, ma l'originale resta salvata finché non si conferma.
+    const s = serieDi(e.id)[Number(d.togli)];
+    bozze[e.id] = { peso: s.peso === null ? '' : String(s.peso).replace('.', ','), reps: String(s.reps), rir: s.rir, indice: Number(d.togli) };
+    disegna();
+  } else if ('annullaSerie' in d) { delete bozze[e.id]; disegna();
+  } else if ('eliminaSerie' in d) {
+    if (confirm('Eliminare questa serie?')) { serieDi(e.id).splice(bozza(e).indice, 1); fineCorrezioneSerie(e); }
   } else if ('concludi' in d) concludi();
   else if (d.timer) { if (d.timer === '0') fermaTimer(); else avviaTimer(Math.max(0, (fineTimer - Date.now()) / 1000) + Number(d.timer)); }
   else if ('provaSuono' in d) preparaAudio().then(suona);
@@ -609,7 +662,7 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!scheda || document.visibilityState !== 'visible') return;
-  if (!inCorso() && pagina !== 'riepilogo' && !aperto && !calendarioAperto && !correzione) cercaAggiornamento(false);
+  cercaAggiornamento(false);
   if (inCorso()) { tieniAcceso(); aggiornaOrologio(); }
   else if (pagina === 'oggi' && !aperto) disegna(); // la data può essere cambiata
 });
@@ -618,9 +671,8 @@ try {
   scheda = await (await fetch('scheda.json')).json();
   carica();
   disegna();
-  cercaAggiornamento(false);
+  avviaAggiornamenti();
   setInterval(aggiornaOrologio, 15000);
 } catch (e) {
   vista.innerHTML = `<h1>Non riesco ad aprire la scheda</h1><p>Controlla la connessione e riapri l'app.</p><p class="tenue">${sicuro(e.message)}</p>`;
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

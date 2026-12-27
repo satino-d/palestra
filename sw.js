@@ -1,36 +1,58 @@
-// Prima la rete (così gli aggiornamenti arrivano da soli), poi la copia salvata se la rete manca o è lenta.
-const CACHE = 'palestra-v1';
-const ATTESA = 2500;
-const FILE = ['./', 'index.html', 'style.css', 'app.js', 'calcoli.js', 'scheda.json', 'manifest.webmanifest',
-  'foto/leg-press.jpg', 'foto/chest-press.jpg', 'foto/rematore.jpg', 'foto/lat-machine.jpg',
-  'foto/pallof-press.jpg', 'foto/bird-dog.jpg',
-  'foto/leg-press-una-gamba.jpg', 'foto/pectoral-machine.jpg', 'foto/alzate-posteriori.jpg',
-  'foto/pulldown-braccia-tese.jpg', 'foto/passi-laterali-cavo.jpg', 'foto/abductor-machine.jpg',
-  'icone/icona-180.png', 'icone/icona-192.png', 'icone/icona-512.png'];
+// Una versione alla volta: ogni pubblicazione ha la sua copia completa, controllata file per file.
+// La versione nuova si scarica da parte e prende il posto della vecchia solo quando l'app lo chiede o viene riaperta.
+// VERSIONE e FILE li scrive `npm run prepara`: non modificarli a mano.
+const VERSIONE = '2026-12-27.4';
+const FILE = {
+  'index.html': '89d615fce4a63393',
+  'style.css': 'efb5b454f3e679df',
+  'app.js': '5fdcc5150b100798',
+  'calcoli.js': '971359387294d3a9',
+  'scheda.json': '5f13bd1e71fe7687',
+  'manifest.webmanifest': 'fda1bf3bd86d2bc9',
+  'icone/icona-180.png': 'a7be56014e32ef80',
+  'icone/icona-192.png': '5919967187d55240',
+  'icone/icona-512.png': '4a9201ac6de722c3',
+  'foto/leg-press.jpg': 'ef4ff8547f3b618b',
+  'foto/leg-press-una-gamba.jpg': '79b27f7fea2f2f8f',
+  'foto/chest-press.jpg': '8cc729b0dee88ed0',
+  'foto/pectoral-machine.jpg': 'd19ea4f438104afd',
+  'foto/rematore.jpg': '992e366f4f3e022b',
+  'foto/alzate-posteriori.jpg': '450d1249975e0a46',
+  'foto/lat-machine.jpg': '7d93df6d595100c8',
+  'foto/pulldown-braccia-tese.jpg': 'c24d9ccc20550700',
+  'foto/pallof-press.jpg': '8e3c6b31c817b223',
+  'foto/passi-laterali-cavo.jpg': '82078c11b7d62065',
+  'foto/bird-dog.jpg': 'fa6a8b16698e61c3',
+  'foto/abductor-machine.jpg': '0f0468142575482e',
+};
+const CACHE = `palestra-${VERSIONE}`;
+
+const impronta = async (dati) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', dati))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
 
 self.addEventListener('install', (e) => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILE.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil((async () => {
+    // Se un solo file manca o è di un'altra versione non si salva nulla: si riprova più tardi.
+    const pronti = await Promise.all(Object.entries(FILE).map(async ([nome, attesa]) => {
+      const r = await fetch(new Request(nome, { cache: 'reload' }));
+      if (!r.ok || await impronta(await r.clone().arrayBuffer()) !== attesa) throw new Error(`${nome}: non è della versione ${VERSIONE}`);
+      return [nome, r];
+    }));
+    const cache = await caches.open(CACHE);
+    await Promise.all(pronti.map(([nome, r]) => cache.put(nome, r)));
+  })());
 });
 
+self.addEventListener('message', (e) => { if (e.data === 'attiva') self.skipWaiting(); });
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys()
-    .then((k) => Promise.all(k.filter((n) => n.startsWith('palestra-') && n !== CACHE).map((n) => caches.delete(n))))
-    .then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('palestra-') && n !== CACHE).map((n) => caches.delete(n)))));
 });
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const rete = fetch(e.request, { cache: 'no-cache' }).then(async (r) => {
-    if (r.ok) await (await caches.open(CACHE)).put(e.request, r.clone());
-    return r;
-  });
-  e.waitUntil(rete.catch(() => {}));
-  e.respondWith((async () => {
-    const lenta = new Promise((ok) => setTimeout(ok, ATTESA));
-    const risposta = await Promise.race([rete.catch(() => null), lenta]);
-    if (risposta?.ok) return risposta;
-    return (await caches.match(e.request, { ignoreSearch: true })) ?? risposta ?? rete;
-  })());
+  const base = new URL('./', location).href;
+  if (e.request.method !== 'GET' || !url.href.startsWith(base)) return;
+  const nome = url.href.slice(base.length).split(/[?#]/)[0] || 'index.html';
+  if (!(nome in FILE)) return;
+  e.respondWith(caches.open(CACHE).then((c) => c.match(nome)).then((r) => r ?? fetch(e.request)));
 });

@@ -41,6 +41,7 @@ li { margin: 4px 0; }
 
 .serie { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .serie button { background: var(--velo); border-radius: 10px; min-height: 44px; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.serie button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--caldo); }
 .campo { display: grid; grid-template-columns: 1fr 52px 84px 52px; align-items: center; gap: 8px; margin-top: 10px; }
 .campo button { height: 50px; border-radius: 12px; background: var(--velo); font-size: 24px; }
 .campo input { width: 100%; height: 50px; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); color: inherit; text-align: center; font: 600 21px -apple-system, system-ui, sans-serif; }

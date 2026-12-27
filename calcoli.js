@@ -61,6 +61,13 @@ export function recuperoDopo(esercizio, rir, prossimo, tutti) {
   return recupero({ recupero: Math.max(...tutti.filter((e) => e.blocco === esercizio.blocco).map((e) => e.recupero)) }, rir);
 }
 
+/** Secondi di recupero ancora dovuti se, dopo un salto, tocca di nuovo all'ultimo esercizio fatto e il recupero non era partito. */
+export function recuperoResiduo(tutti, seduta, prossimo, ora) {
+  const [ultimo] = tutti.flatMap((e) => (seduta.serie[e.id] ?? []).filter((s) => s.ora).map((s) => ({ e, s }))).sort((a, b) => new Date(b.s.ora) - new Date(a.s.ora));
+  if (!ultimo || ultimo.e.recupero || ultimo.e.id !== prossimo) return 0;
+  return Math.max(0, recuperoDopo(ultimo.e, ultimo.s.rir, prossimo, tutti) - (new Date(ora) - new Date(ultimo.s.ora)) / 1000);
+}
+
 // ---------- Orologio della seduta ----------
 // Stime: 4 secondi a ripetizione, 15 per spostarsi tra una serie e l'altra, 60 per preparare una macchina nuova.
 const SECONDI_RIPETIZIONE = 4; const SECONDI_PASSAGGIO = 15; const SECONDI_MACCHINA = 60;
@@ -72,16 +79,28 @@ export function secondiMancanti(esercizio, fase, fatte) {
   const lavoro = r.max * (esercizio.tenuta ? esercizio.tenuta + 1 : SECONDI_RIPETIZIONE) * (esercizio.perLato ? 2 : 1);
   return n * (lavoro + esercizio.recupero + SECONDI_PASSAGGIO) + (fatte || !n ? 0 : SECONDI_MACCHINA);
 }
+/** Minuti per gli esercizi rimasti. Senza il compagno di coppia, fra una serie e l'altra si conta il recupero del blocco. */
+export function minutiMancanti(scheda, daFare, seduta) {
+  const fatte = (e) => seduta.serie[e.id]?.length ?? 0;
+  const restano = (e) => Math.max(0, e.fasi[seduta.fase].serie - fatte(e));
+  const secondi = daFare.reduce((t, e) => {
+    const vicini = daFare.filter((x) => x !== e && x.blocco === e.blocco).reduce((n, x) => n + restano(x), 0);
+    const soste = e.recupero ? 0 : Math.max(0, restano(e) - vicini - 1);
+    const recuperoBlocco = Math.max(...scheda.esercizi.filter((x) => x.blocco === e.blocco).map((x) => x.recupero));
+    return t + secondiMancanti(e, seduta.fase, fatte(e)) + soste * recuperoBlocco;
+  }, 0);
+  return secondi / 60;
+}
 /** Minuti trascorsi (riscaldamento compreso, perché la seduta nasce alla prima serie), minuti che mancano e cosa saltare se è tardi. */
 export function orologio(scheda, daFare, seduta, ora) {
   const fatte = (e) => seduta.serie[e.id]?.length ?? 0;
-  const resto = (e) => secondiMancanti(e, seduta.fase, fatte(e)) / 60;
   const trascorsi = scheda.riscaldamento.minuti + 1 + Math.max(0, new Date(ora) - new Date(seduta.inizio)) / 60000;
-  const mancano = daFare.reduce((t, e) => t + resto(e), 0) + scheda.defaticamento.minuti;
+  const esercizi = minutiMancanti(scheda, daFare, seduta);
+  const mancano = esercizi + scheda.defaticamento.minuti;
   const ordine = (e) => scheda.esercizi.find((x) => x.id === gruppo(e))?.saltabile;
   const tardi = trascorsi + mancano > scheda.durata + TOLLERANZA;
   const salta = tardi ? daFare.filter((e) => ordine(e) && !fatte(e)).sort((a, b) => ordine(a) - ordine(b))[0] : null;
-  return { trascorsi, mancano, tardi, salta: salta ? { id: salta.id, minuti: Math.round(resto(salta)) } : null };
+  return { trascorsi, mancano, tardi, salta: salta ? { id: salta.id, minuti: Math.round(esercizi - minutiMancanti(scheda, daFare.filter((e) => e !== salta), seduta)) } : null };
 }
 
 // ---------- Correzione di una seduta conclusa ----------
@@ -296,13 +315,13 @@ export function indiceForza(sedute, scheda) {
 
 /**
  * Record di una seduta rispetto a quelle prima: più peso, oppure più ripetizioni con almeno lo stesso peso.
- * Le serie a cedimento (RIR 0) non contano, perché la scheda le evita. La prima volta non è un record.
+ * Le serie a cedimento (RIR 0) non contano, né oggi né nello storico, perché la scheda le evita. La prima volta non è un record.
  */
 export function record(seduta, sedute, scheda) {
   const prima = concluse(sedute).filter((s) => new Date(s.inizio) < new Date(seduta.inizio));
   return scheda.esercizi.filter((e) => e.carico).flatMap((e) => {
     const oggi = (seduta.serie[e.id] ?? []).filter((s) => s.peso > 0 && s.rir !== 0).sort((a, b) => b.peso - a.peso || b.reps - a.reps);
-    const storia = prima.flatMap((s) => s.serie[e.id] ?? []).filter((s) => s.peso > 0);
+    const storia = prima.flatMap((s) => s.serie[e.id] ?? []).filter((s) => s.peso > 0 && s.rir !== 0);
     if (!oggi.length || !storia.length) return [];
     const massimo = Math.max(...storia.map((s) => s.peso));
     if (oggi[0].peso > massimo) return [{ id: e.id, tipo: 'peso', peso: oggi[0].peso, reps: oggi[0].reps, prima: massimo }];
