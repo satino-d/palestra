@@ -2,6 +2,7 @@ import * as c from './calcoli.js';
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
+const CHIAVE_MODIFICATO = 'palestra-backup-superato'; // sedute eliminate o importate dopo l'ultima esportazione
 const CHIAVE_SUONO = 'palestra-suono-sempre';
 const vista = document.getElementById('vista');
 const barraTimer = document.getElementById('timer');
@@ -40,6 +41,9 @@ function salva() {
     return false;
   }
 }
+const leggiChiave = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const statoBackup = () => c.statoBackup(sedute, leggiChiave(CHIAVE_BACKUP), leggiChiave(CHIAVE_MODIFICATO) === '1');
+const segnaModificato = () => { try { localStorage.setItem(CHIAVE_MODIFICATO, '1'); } catch { /* memoria non disponibile */ } };
 const pacchetto = () => ({ app: 'palestra', versione: 1, sedute });
 
 // ---------- Stato ----------
@@ -127,6 +131,7 @@ function vistaOggi() {
     </header>
     <p>${sicuro(fase.obiettivo)}</p>
     ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
+    ${!corrente && statoBackup().daEsportare ? `<div class="carta"><h2>Backup da esportare</h2><p>${testoBackup()}</p><button class="secondario" data-vai="dati">Vai a Dati</button></div>` : ''}
     <div class="carta"><h2>Riscaldamento, ${scheda.riscaldamento.minuti} minuti</h2><p>${sicuro(scheda.riscaldamento.testo)}</p></div>
     ${scheda.esercizi.map(cartaEsercizio).join('')}
     <div class="carta"><h2>Defaticamento, ${scheda.defaticamento.minuti} minuti</h2><p>${sicuro(scheda.defaticamento.testo)}</p></div>
@@ -264,14 +269,20 @@ function vistaProgressi() {
 }
 
 // ---------- Dati ----------
+function testoBackup() {
+  const { nuove, daEsportare, ultimo } = statoBackup();
+  const quando = ultimo ? `Ultima esportazione: ${breve(ultimo)}. ` : '';
+  if (nuove) return `<span class="forte">${nuove} ${nuove === 1 ? 'seduta' : 'sedute'} da esportare.</span> ${quando}`;
+  if (daEsportare) return `<span class="forte">Le sedute sono cambiate dopo l'ultima esportazione.</span> ${quando}`;
+  return quando || 'Nessuna seduta conclusa.';
+}
+
 function vistaDati() {
   const fatte = sedute.filter((s) => s.fine);
-  let ultimo = null;
-  try { ultimo = localStorage.getItem(CHIAVE_BACKUP); } catch { /* memoria non disponibile */ }
-  const nuove = fatte.filter((s) => !ultimo || s.fine > ultimo).length;
   return `<h1>Dati</h1>
     <div class="carta"><h2>Backup</h2>
-      <p>${nuove ? `<span class="forte">${nuove} ${nuove === 1 ? 'seduta' : 'sedute'} senza backup.</span> Salvalo in iCloud Drive: se togli l'app dalla schermata Home, i dati si cancellano.` : fatte.length ? `Tutto salvato il ${breve(ultimo)}.` : 'Nessuna seduta conclusa.'}</p>
+      <p>${testoBackup()}</p>
+      <p>Scegli «Salva su File», poi iCloud Drive, cartella Palestra. L'app non può controllare dove finisce il file. Se la togli dalla schermata Home, i dati si cancellano.</p>
       <button class="primario" data-esporta>Esporta backup</button>
       <button class="secondario" data-importa>Importa backup</button>
       <input type="file" id="file" accept=".json,application/json" hidden aria-label="File di backup">
@@ -300,6 +311,7 @@ async function esporta() {
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     }
     localStorage.setItem(CHIAVE_BACKUP, momento);
+    localStorage.removeItem(CHIAVE_MODIFICATO);
   } catch (e) {
     if (e.name !== 'AbortError') avviso = `Backup non riuscito: ${e.message}`;
   }
@@ -311,6 +323,7 @@ async function importa(file) {
     const nuove = c.validaBackup(JSON.parse(await file.text()));
     if (sedute.length && !confirm(`Sostituire le ${sedute.length} sedute presenti con le ${nuove.length} del backup?`)) return;
     sedute = nuove; bozze = {}; saltati.clear(); aperto = null;
+    segnaModificato();
     if (salva()) alert(`Importate ${nuove.length} sedute.`);
   } catch (e) {
     alert(e instanceof SyntaxError ? 'Il file non è un backup leggibile.' : e.message);
@@ -357,7 +370,7 @@ document.addEventListener('click', (ev) => {
   else if ('provaSuono' in d) preparaAudio().then(suona);
   else if ('esporta' in d) esporta();
   else if ('importa' in d) document.getElementById('file').click();
-  else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); salva(); disegna(); }
+  else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); segnaModificato(); salva(); disegna(); }
   else if (d.lettura) b.closest('.carta').querySelector('.lettura').textContent = d.lettura;
 });
 document.addEventListener('pointerover', (ev) => {

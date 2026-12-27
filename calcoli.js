@@ -155,3 +155,10 @@ export function validaBackup(dati) {
   if (sedute.filter((s) => !s.fine).length > 1) errore('Il backup contiene più sedute aperte.');
   return sedute;
 }
+
+// ---------- Backup ----------
+/** Sedute concluse dopo l'ultima esportazione; `modificato` copre eliminazioni e importazioni, che le date non mostrano. */
+export function statoBackup(sedute, ultimo, modificato) {
+  const nuove = sedute.filter((s) => s.fine && (!ultimo || s.fine > ultimo)).length;
+  return { nuove, ultimo, daEsportare: nuove > 0 || modificato };
+}
