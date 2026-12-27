@@ -236,6 +236,41 @@ export function indiceForza(sedute, scheda) {
   return punti;
 }
 
+/**
+ * Record di una seduta rispetto a quelle prima: più peso, oppure più ripetizioni con almeno lo stesso peso.
+ * Le serie a cedimento (RIR 0) non contano, perché la scheda le evita. La prima volta non è un record.
+ */
+export function record(seduta, sedute, scheda) {
+  const prima = concluse(sedute).filter((s) => new Date(s.inizio) < new Date(seduta.inizio));
+  return scheda.esercizi.filter((e) => e.carico).flatMap((e) => {
+    const oggi = (seduta.serie[e.id] ?? []).filter((s) => s.peso > 0 && s.rir !== 0).sort((a, b) => b.peso - a.peso || b.reps - a.reps);
+    const storia = prima.flatMap((s) => s.serie[e.id] ?? []).filter((s) => s.peso > 0);
+    if (!oggi.length || !storia.length) return [];
+    const massimo = Math.max(...storia.map((s) => s.peso));
+    if (oggi[0].peso > massimo) return [{ id: e.id, tipo: 'peso', peso: oggi[0].peso, reps: oggi[0].reps, prima: massimo }];
+    for (const s of oggi) {
+      if (!storia.some((x) => x.peso === s.peso)) continue;
+      const migliore = Math.max(...storia.filter((x) => x.peso >= s.peso).map((x) => x.reps));
+      if (s.reps > migliore) return [{ id: e.id, tipo: 'reps', peso: s.peso, reps: s.reps, prima: migliore }];
+    }
+    return [];
+  });
+}
+
+/** Numeri della seduta conclusa: minuti dalla prima serie, serie fatte e previste, record. */
+export function riepilogo(seduta, sedute, scheda) {
+  const prima = sedute.filter((s) => new Date(s.inizio) < new Date(seduta.inizio));
+  const previsti = esercizi(scheda, prima, seduta.serie);
+  const fatte = (e) => seduta.serie[e.id]?.length ?? 0;
+  return {
+    minuti: Math.round((new Date(seduta.fine) - new Date(seduta.inizio)) / 60000),
+    fatte: Object.values(seduta.serie).reduce((t, l) => t + l.length, 0),
+    previste: previsti.reduce((t, e) => t + e.fasi[seduta.fase].serie, 0),
+    nonFatti: previsti.filter((e) => !fatte(e)).map((e) => e.id),
+    record: record(seduta, sedute, scheda),
+  };
+}
+
 /** Legge un numero scritto all'italiana ("42,5"); null se non valido. */
 export function leggiNumero(testo) {
   const t = String(testo).trim().replace(',', '.');

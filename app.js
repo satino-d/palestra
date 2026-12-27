@@ -19,6 +19,7 @@ let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l
 let regolazioni = {};        // sedile, schienale e simili, per esercizio
 let avviso = '';
 let pagina = 'oggi';
+let conclusa = null;        // inizio della seduta appena conclusa, per il riepilogo
 let aperto = null;          // esercizio espanso
 let bozze = {};             // valori scritti e non ancora registrati
 const saltati = new Set();  // esercizi saltati in questa seduta
@@ -230,12 +231,14 @@ function concludi() {
   const s = inCorso();
   const mancano = prossimo();
   if (mancano && !confirm(`Manca ancora: ${nomeDi(mancano)}. Concludi lo stesso?`)) return;
-  if (Object.values(s.serie).some((x) => x.length)) s.fine = adesso(); else sedute = sedute.filter((x) => x !== s);
+  const piena = Object.values(s.serie).some((x) => x.length);
+  if (piena) s.fine = adesso(); else sedute = sedute.filter((x) => x !== s);
+  conclusa = piena ? s.inizio : null;
   salva();
   bozze = {}; scelte = {}; saltati.clear(); aperto = null;
   fermaTimer();
   blocco?.release?.(); blocco = null;
-  pagina = 'dati';
+  pagina = piena ? 'riepilogo' : 'oggi';
   disegna();
   scrollTo(0, 0);
 }
@@ -333,6 +336,28 @@ function vistaProgressi() {
     <p class="tenue">Massimale stimato con la formula di Epley, ripetizioni di riserva comprese. Punti vuoti: fase di tecnica, stima meno affidabile. Il confronto vale solo sulla stessa macchina.</p>`;
 }
 
+// ---------- Riepilogo di fine seduta ----------
+function vistaRiepilogo() {
+  const s = sedute.find((x) => x.inizio === conclusa);
+  if (!s) { pagina = 'oggi'; return vistaOggi(); }
+  const r = c.riepilogo(s, sedute, scheda);
+  const { settimane } = c.settimaneDiFila(sedute, adesso());
+  const riga = (x) => (x.tipo === 'peso'
+    ? `${kg(x.peso)} kg, prima il massimo era ${kg(x.prima)} kg`
+    : `${x.reps} ripetizioni con ${kg(x.peso)} kg, prima ${x.prima}`);
+  return `<header class="copertina">
+      <div><p>${giorno(s.inizio)}</p><h1>Seduta conclusa</h1>
+        <p>${r.minuti} ${r.minuti === 1 ? 'minuto' : 'minuti'} dalla prima serie${settimane > 1 ? `, ${settimane} settimane di fila` : ''}</p></div>
+      ${anello(Math.min(r.fatte, r.previste), r.previste)}
+    </header>
+    <div class="carta"><h2>Record di oggi</h2>
+      ${r.record.length ? r.record.map((x) => `<p><span class="forte">${sicuro(nomeDi(x.id))}</span><br>${riga(x)}</p>`).join('') : '<p>Nessun record oggi. Conta esserci stato.</p>'}
+      ${r.nonFatti.length ? `<p class="tenue">Non fatti: ${r.nonFatti.map((id) => sicuro(nomeDi(id))).join(', ')}.</p>` : ''}</div>
+    <div class="carta"><h2>Backup</h2><p>${testoBackup()}</p>
+      <button class="primario" data-esporta>Esporta backup</button></div>
+    <button class="secondario" data-vai="progressi">Vedi i progressi</button>`;
+}
+
 // ---------- Dati ----------
 function testoBackup() {
   const { nuove, daEsportare, ultimo } = statoBackup();
@@ -405,7 +430,7 @@ async function importa(file) {
 function disegna() {
   if (pagina === 'oggi' && aperto === null && inCorso()) aperto = prossimo();
   vista.innerHTML = (avviso ? `<div class="carta errore" role="alert">${avviso}</div>` : '')
-    + { oggi: vistaOggi, progressi: vistaProgressi, dati: vistaDati }[pagina]();
+    + { oggi: vistaOggi, progressi: vistaProgressi, dati: vistaDati, riepilogo: vistaRiepilogo }[pagina]();
   document.querySelectorAll('nav button').forEach((b) => {
     if (b.dataset.vai === pagina) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
