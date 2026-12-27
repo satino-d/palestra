@@ -19,6 +19,7 @@ let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l
 let regolazioni = {};        // sedile, schienale e simili, per esercizio
 let avviso = '';
 let pagina = 'oggi';
+let calendarioAperto = false;
 let meseScelto = 0;          // calendario: 0 = mese corrente, -1 = quello prima
 let conclusa = null;        // inizio della seduta appena conclusa, per il riepilogo
 let aperto = null;          // esercizio espanso
@@ -176,7 +177,12 @@ function anello(fatte, previste) {
     <text x="40" y="40">${fatte}/${previste}</text><text class="piccolo" x="40" y="55">serie</text></svg>`;
 }
 
+/** La data in copertina, con l'icona che apre il calendario. */
+const dataConCalendario = (d) => `<button class="data" data-calendario aria-haspopup="dialog" aria-label="${giorno(d)}, apri il calendario degli allenamenti">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2.5v5M16 2.5v5"/><circle cx="12" cy="15.5" r="2.5"/></svg>${giorno(d)}</button>`;
+
 function calendario() {
+  if (!calendarioAperto) return '';
   const oggi = new Date();
   const primo = new Date(oggi.getFullYear(), oggi.getMonth() + meseScelto, 1);
   const { vuoti, giorni } = c.meseAllenamenti(sedute, primo.getFullYear(), primo.getMonth());
@@ -184,12 +190,13 @@ function calendario() {
   const inizi = sedute.filter((s) => s.fine).map((s) => new Date(s.inizio));
   const nome = primo.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
   const freccia = (verso, segno, testo, attiva) => `<button data-mese="${verso}" aria-label="${testo}" ${attiva ? '' : 'disabled'}>${segno}</button>`;
-  return `<section class="calendario">
+  return `<dialog id="calendario" class="calendario" aria-label="Calendario degli allenamenti">
     <div class="mese">${freccia(-1, '‹', 'Mese precedente', inizi.some((d) => d < primo))}<h2>${nome}</h2>${freccia(1, '›', 'Mese successivo', meseScelto < 0)}</div>
     <div class="giorni" role="img" aria-label="${nome}: ${fatti.length ? `allenamento il ${fatti.join(', ')}` : 'nessun allenamento'}">
       ${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((g) => `<b>${g}</b>`).join('')}${'<span></span>'.repeat(vuoti)}${giorni.map((g) => `<span class="${g.fatto ? 'fatto' : ''}${meseScelto === 0 && g.n === oggi.getDate() ? ' oggi' : ''}">${g.n}</span>`).join('')}
     </div>
-    <p>${fatti.length === 1 ? '1 allenamento' : `${fatti.length || 'Nessun'} allenament${fatti.length ? 'i' : 'o'}`} in questo mese</p></section>`;
+    <p>${fatti.length === 1 ? '1 allenamento' : `${fatti.length || 'Nessun'} allenament${fatti.length ? 'i' : 'o'}`} in questo mese</p>
+    <button class="chiudi" data-calendario>Chiudi</button></dialog>`;
 }
 
 function vistaOggi() {
@@ -202,7 +209,7 @@ function vistaOggi() {
   const previste = oggi.reduce((t, e) => t + e.fasi[fase.id].serie, 0);
   const fatte = oggi.reduce((t, e) => t + Math.min(serieDi(e.id).length, e.fasi[fase.id].serie), 0);
   return `<header class="copertina">
-      <div><p>${giorno(corrente?.inizio ?? adesso())}</p>
+      <div>${dataConCalendario(corrente?.inizio ?? adesso())}
         <h1>${corrente ? 'Seduta in corso' : sicuro(scheda.titolo)}</h1>
         <p><span class="etichetta">${sicuro(fase.nome)}</span> seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</p></div>
       ${anello(fatte, previste)}
@@ -210,7 +217,7 @@ function vistaOggi() {
     <p>${sicuro(fase.obiettivo)}</p>
     ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
     ${settimane ? `<p class="forte">${settimane === 1 ? '1 settimana' : `${settimane} settimane di fila`}${questa ? ', questa compresa.' : `. ${corrente ? 'Con questa seduta' : 'Con una seduta entro domenica'} diventano ${settimane + 1}.`}</p>` : ''}
-    ${corrente ? '' : calendario()}
+    ${calendario()}
     ${!corrente && statoBackup().daEsportare ? `<div class="carta"><h2>Backup da esportare</h2><p>${testoBackup()}</p><button class="secondario" data-vai="dati">Vai a Dati</button></div>` : ''}
     <div class="carta"><h2>Riscaldamento, ${scheda.riscaldamento.minuti} minuti</h2><p>${sicuro(scheda.riscaldamento.testo)}</p></div>
     ${oggi.map(cartaEsercizio).join('')}
@@ -251,7 +258,7 @@ function concludi() {
   if (mancano && !confirm(`Manca ancora: ${nomeDi(mancano)}. Concludi lo stesso?`)) return;
   const piena = Object.values(s.serie).some((x) => x.length);
   if (piena) s.fine = adesso(); else sedute = sedute.filter((x) => x !== s);
-  conclusa = piena ? s.inizio : null; meseScelto = 0;
+  conclusa = piena ? s.inizio : null;
   salva();
   bozze = {}; scelte = {}; saltati.clear(); aperto = null;
   fermaTimer();
@@ -364,7 +371,7 @@ function vistaRiepilogo() {
     ? `${kg(x.peso)} kg, prima il massimo era ${kg(x.prima)} kg`
     : `${x.reps} ripetizioni con ${kg(x.peso)} kg, prima ${x.prima}`);
   return `<header class="copertina">
-      <div><p>${giorno(s.inizio)}</p><h1>Seduta conclusa</h1>
+      <div>${dataConCalendario(s.inizio)}<h1>Seduta conclusa</h1>
         <p>${r.minuti} ${r.minuti === 1 ? 'minuto' : 'minuti'} dalla prima serie${settimane > 1 ? `, ${settimane} settimane di fila` : ''}</p></div>
       ${anello(Math.min(r.fatte, r.previste), r.previste)}
     </header>
@@ -450,19 +457,24 @@ function disegna() {
   if (pagina === 'oggi' && aperto === null && inCorso()) aperto = prossimo();
   vista.innerHTML = (avviso ? `<div class="carta errore" role="alert">${avviso}</div>` : '')
     + { oggi: vistaOggi, progressi: vistaProgressi, dati: vistaDati, riepilogo: vistaRiepilogo }[pagina]();
+  if (calendarioAperto) document.getElementById('calendario')?.showModal?.();
   document.querySelectorAll('nav button').forEach((b) => {
     if (b.dataset.vai === pagina) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 }
 
+function apriCalendario(aperto) { calendarioAperto = aperto; meseScelto = 0; disegna(); }
+
 document.addEventListener('click', (ev) => {
+  if (ev.target.id === 'calendario') { apriCalendario(false); return; } // tocco fuori dalla finestra
   const b = ev.target.closest('button, [data-lettura]');
   if (!b) return;
   const d = b.dataset;
   const riquadro = b.closest('[data-es]');
   const e = riquadro && esercizio(riquadro.dataset.es);
-  if (d.mese) { meseScelto = Math.min(0, meseScelto + Number(d.mese)); disegna(); }
-  else if (d.vai) { meseScelto = 0; pagina = d.vai; disegna(); scrollTo(0, 0); }
+  if ('calendario' in d) apriCalendario(!calendarioAperto);
+  else if (d.mese) { meseScelto = Math.min(0, meseScelto + Number(d.mese)); disegna(); }
+  else if (d.vai) { pagina = d.vai; disegna(); scrollTo(0, 0); }
   else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); }
   else if (d.passo) {
     const ora = c.leggiNumero(bozza(e)[d.campo]) ?? 0;
@@ -491,6 +503,7 @@ document.addEventListener('click', (ev) => {
   else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); segnaModificato(); salva(); disegna(); }
   else if (d.lettura) b.closest('.carta').querySelector('.lettura').textContent = d.lettura;
 });
+document.addEventListener('cancel', (ev) => { if (ev.target.id === 'calendario') { ev.preventDefault(); apriCalendario(false); } }, true); // tasto Esc
 document.addEventListener('pointerover', (ev) => {
   const d = ev.target.dataset?.lettura;
   if (d) ev.target.closest('.carta').querySelector('.lettura').textContent = d;
