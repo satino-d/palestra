@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.1'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
+const VERSIONE = '2026-12-27.2'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
@@ -213,7 +213,7 @@ function vistaOggi() {
   return `<header class="copertina">
       <div>${dataConCalendario(corrente?.inizio ?? adesso())}
         <h1>${corrente ? 'Seduta in corso' : sicuro(scheda.titolo)}</h1>
-        <p><span class="etichetta">${sicuro(fase.nome)}</span> seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</p></div>
+        <p><span class="etichetta">${sicuro(fase.nome)}</span> <span class="intero">seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</span></p></div>
       ${anello(fatte, previste)}
     </header>
     <p>${sicuro(fase.obiettivo)}</p>
