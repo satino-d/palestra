@@ -40,6 +40,16 @@ export function settimaneDiFila(sedute, oggi) {
   return { settimane: n, questa };
 }
 
+/** Un mese di calendario: `vuoti` caselle prima del giorno 1 (si parte da lunedì) e i giorni, con quelli allenati. `mese` va da 0 a 11. */
+export function meseAllenamenti(sedute, anno, mese) {
+  const fatti = new Set(concluse(sedute).map((s) => new Date(s.inizio))
+    .filter((d) => d.getFullYear() === anno && d.getMonth() === mese).map((d) => d.getDate()));
+  return {
+    vuoti: (new Date(anno, mese, 1).getDay() + 6) % 7,
+    giorni: Array.from({ length: new Date(anno, mese + 1, 0).getDate() }, (_, i) => ({ n: i + 1, fatto: fatti.has(i + 1) })),
+  };
+}
+
 export const RECUPERO_EXTRA = 30; // secondi in più dopo una serie quasi al limite (RIR 0 o 1)
 export function recupero(esercizio, rir) {
   return esercizio.recupero && rir !== null && rir <= 1 ? esercizio.recupero + RECUPERO_EXTRA : esercizio.recupero;

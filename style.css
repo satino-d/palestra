@@ -87,6 +87,20 @@ nav button[aria-current=page] { color: var(--testo); box-shadow: inset 0 3px var
 .anello .arco { stroke: var(--caldo); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 40px 40px; }
 .anello text { fill: #fff; font-size: 18px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
 .anello .piccolo { font-size: 10px; font-weight: 500; }
+/* Colori misurati sui pixel delle foto (mediana di 12): blu di sfondo 9,33,51; grigio di sfondo 56,55,61; maglia 34,82,132.
+   Il cerchio 255,139,51 è il complementare esatto del blu di sfondo (tinta 206° + 180° = 26°). */
+.calendario { margin: 14px 0; padding: 14px 16px 16px; border-radius: 22px; color: #fff; background: linear-gradient(160deg, #092133, #38373d); box-shadow: inset 0 0 0 1px #ffffff14; }
+.calendario p { margin: 10px 0 0; text-align: center; color: #b4bdc6; font-size: 15px; }
+.mese { display: flex; align-items: center; justify-content: space-between; }
+.mese h2::first-letter { text-transform: uppercase; }
+.mese button { width: 44px; height: 44px; font-size: 28px; line-height: 1; color: #fff; }
+.mese button:disabled { color: #6d7178; cursor: default; }
+.giorni { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; row-gap: 4px; }
+.giorni b, .giorni span { display: grid; place-items: center; width: 38px; height: 38px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.giorni b { height: 26px; font-size: 13px; font-weight: 600; color: #a3adb7; }
+.giorni span { border-radius: 50%; color: #c3cad1; }
+.giorni .oggi { background: #225284; color: #fff; }
+.giorni .fatto { box-shadow: inset 0 0 0 3px #ff8b33; color: #fff; font-weight: 700; }
 .foto { display: block; width: calc(100% + 32px); height: auto; margin: -16px -16px 14px; background: #0c1626; }
 .mini { position: relative; flex: 0 0 92px; height: 76px; border-radius: 14px; overflow: hidden; background: #0c1626; }
 .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }

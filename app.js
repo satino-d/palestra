@@ -19,6 +19,7 @@ let macchine = {};           // pesi veri di ogni macchina, scritti da chi usa l
 let regolazioni = {};        // sedile, schienale e simili, per esercizio
 let avviso = '';
 let pagina = 'oggi';
+let meseScelto = 0;          // calendario: 0 = mese corrente, -1 = quello prima
 let conclusa = null;        // inizio della seduta appena conclusa, per il riepilogo
 let aperto = null;          // esercizio espanso
 let bozze = {};             // valori scritti e non ancora registrati
@@ -175,6 +176,22 @@ function anello(fatte, previste) {
     <text x="40" y="40">${fatte}/${previste}</text><text class="piccolo" x="40" y="55">serie</text></svg>`;
 }
 
+function calendario() {
+  const oggi = new Date();
+  const primo = new Date(oggi.getFullYear(), oggi.getMonth() + meseScelto, 1);
+  const { vuoti, giorni } = c.meseAllenamenti(sedute, primo.getFullYear(), primo.getMonth());
+  const fatti = giorni.filter((g) => g.fatto).map((g) => g.n);
+  const inizi = sedute.filter((s) => s.fine).map((s) => new Date(s.inizio));
+  const nome = primo.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  const freccia = (verso, segno, testo, attiva) => `<button data-mese="${verso}" aria-label="${testo}" ${attiva ? '' : 'disabled'}>${segno}</button>`;
+  return `<section class="calendario">
+    <div class="mese">${freccia(-1, '‹', 'Mese precedente', inizi.some((d) => d < primo))}<h2>${nome}</h2>${freccia(1, '›', 'Mese successivo', meseScelto < 0)}</div>
+    <div class="giorni" role="img" aria-label="${nome}: ${fatti.length ? `allenamento il ${fatti.join(', ')}` : 'nessun allenamento'}">
+      ${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((g) => `<b>${g}</b>`).join('')}${'<span></span>'.repeat(vuoti)}${giorni.map((g) => `<span class="${g.fatto ? 'fatto' : ''}${meseScelto === 0 && g.n === oggi.getDate() ? ' oggi' : ''}">${g.n}</span>`).join('')}
+    </div>
+    <p>${fatti.length === 1 ? '1 allenamento' : `${fatti.length || 'Nessun'} allenament${fatti.length ? 'i' : 'o'}`} in questo mese</p></section>`;
+}
+
 function vistaOggi() {
   const corrente = inCorso();
   const f = c.faseCorrente(sedute, scheda, adesso());
@@ -193,6 +210,7 @@ function vistaOggi() {
     <p>${sicuro(fase.obiettivo)}</p>
     ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
     ${settimane ? `<p class="forte">${settimane === 1 ? '1 settimana' : `${settimane} settimane di fila`}${questa ? ', questa compresa.' : `. ${corrente ? 'Con questa seduta' : 'Con una seduta entro domenica'} diventano ${settimane + 1}.`}</p>` : ''}
+    ${corrente ? '' : calendario()}
     ${!corrente && statoBackup().daEsportare ? `<div class="carta"><h2>Backup da esportare</h2><p>${testoBackup()}</p><button class="secondario" data-vai="dati">Vai a Dati</button></div>` : ''}
     <div class="carta"><h2>Riscaldamento, ${scheda.riscaldamento.minuti} minuti</h2><p>${sicuro(scheda.riscaldamento.testo)}</p></div>
     ${oggi.map(cartaEsercizio).join('')}
@@ -233,7 +251,7 @@ function concludi() {
   if (mancano && !confirm(`Manca ancora: ${nomeDi(mancano)}. Concludi lo stesso?`)) return;
   const piena = Object.values(s.serie).some((x) => x.length);
   if (piena) s.fine = adesso(); else sedute = sedute.filter((x) => x !== s);
-  conclusa = piena ? s.inizio : null;
+  conclusa = piena ? s.inizio : null; meseScelto = 0;
   salva();
   bozze = {}; scelte = {}; saltati.clear(); aperto = null;
   fermaTimer();
@@ -353,6 +371,7 @@ function vistaRiepilogo() {
     <div class="carta"><h2>Record di oggi</h2>
       ${r.record.length ? r.record.map((x) => `<p><span class="forte">${sicuro(nomeDi(x.id))}</span><br>${riga(x)}</p>`).join('') : '<p>Nessun record oggi. Conta esserci stato.</p>'}
       ${r.nonFatti.length ? `<p class="tenue">Non fatti: ${r.nonFatti.map((id) => sicuro(nomeDi(id))).join(', ')}.</p>` : ''}</div>
+    ${calendario()}
     <div class="carta"><h2>Backup</h2><p>${testoBackup()}</p>
       <button class="primario" data-esporta>Esporta backup</button></div>
     <button class="secondario" data-vai="progressi">Vedi i progressi</button>`;
@@ -442,7 +461,8 @@ document.addEventListener('click', (ev) => {
   const d = b.dataset;
   const riquadro = b.closest('[data-es]');
   const e = riquadro && esercizio(riquadro.dataset.es);
-  if (d.vai) { pagina = d.vai; disegna(); scrollTo(0, 0); }
+  if (d.mese) { meseScelto = Math.min(0, meseScelto + Number(d.mese)); disegna(); }
+  else if (d.vai) { meseScelto = 0; pagina = d.vai; disegna(); scrollTo(0, 0); }
   else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); }
   else if (d.passo) {
     const ora = c.leggiNumero(bozza(e)[d.campo]) ?? 0;
