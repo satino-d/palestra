@@ -1,13 +1,13 @@
 // Una versione alla volta: ogni pubblicazione ha la sua copia completa, controllata file per file.
 // La versione nuova si scarica da parte e prende il posto della vecchia solo quando l'app lo chiede o viene riaperta.
 // VERSIONE e FILE li scrive `npm run prepara`: non modificarli a mano.
-const VERSIONE = '2026-12-27.5';
+const VERSIONE = '2026-12-27.6';
 const FILE = {
   'index.html': '89d615fce4a63393',
   'style.css': '19a2a3e53abc55fe',
-  'app.js': '0bf223cdfe96546c',
+  'app.js': 'bfe1891214d58704',
   'calcoli.js': '971359387294d3a9',
-  'scheda.json': '3d6fc1ed87da349b',
+  'scheda.json': '0c59bb671c5cd285',
   'manifest.webmanifest': 'fda1bf3bd86d2bc9',
   'icone/icona-180.png': 'a7be56014e32ef80',
   'icone/icona-192.png': '5919967187d55240',
@@ -18,6 +18,7 @@ const FILE = {
   'foto/pectoral-machine.jpg': 'd19ea4f438104afd',
   'foto/rematore.jpg': '992e366f4f3e022b',
   'foto/alzate-posteriori.jpg': '450d1249975e0a46',
+  'foto/leg-curl.jpg': '7315faaf7de87dfa',
   'foto/lat-machine.jpg': '7d93df6d595100c8',
   'foto/pulldown-braccia-tese.jpg': 'c24d9ccc20550700',
   'foto/pallof-press.jpg': '8e3c6b31c817b223',

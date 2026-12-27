@@ -79,6 +79,7 @@
     },
     {
       "id": "leg-curl", "saltabile": 2, "blocco": 3, "sigla": "3a", "nome": "Leg curl seduto",
+      "foto": "foto/leg-curl.jpg",
       "muscoli": "Femorali (dietro le cosce)", "secondari": "Polpacci",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 12 } },

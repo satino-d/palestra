@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.5'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
+const VERSIONE = '2026-12-27.6'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
