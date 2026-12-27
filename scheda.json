@@ -1,6 +1,7 @@
 {
   "versione": 1,
   "titolo": "Seduta unica, 45 minuti",
+  "durata": 45,
   "avvertenza": "Fermati in caso di dolore: riduci peso o ampiezza e, se torna, salta l'esercizio.",
   "fasi": [
     { "id": 1, "nome": "Fase 1: tecnica", "sedute": 4, "obiettivo": "Impara i movimenti e trova i pesi. Tieni 3-4 ripetizioni di riserva." },
@@ -77,7 +78,7 @@
       ]
     },
     {
-      "id": "leg-curl", "blocco": 3, "sigla": "3a", "nome": "Leg curl seduto",
+      "id": "leg-curl", "saltabile": 2, "blocco": 3, "sigla": "3a", "nome": "Leg curl seduto",
       "muscoli": "Femorali (dietro le cosce)", "secondari": "Polpacci",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 12 } },
@@ -99,7 +100,7 @@
       ]
     },
     {
-      "id": "lat-machine", "blocco": 3, "sigla": "3b", "nome": "Lat machine, presa neutra",
+      "id": "lat-machine", "saltabile": 1, "blocco": 3, "sigla": "3b", "nome": "Lat machine, presa neutra",
       "foto": "foto/lat-machine.jpg", "muscoli": "Dorsali", "secondari": "Bicipiti, centro della schiena",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },

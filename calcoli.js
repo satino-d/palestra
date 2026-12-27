@@ -55,6 +55,54 @@ export function recupero(esercizio, rir) {
   return esercizio.recupero && rir !== null && rir <= 1 ? esercizio.recupero + RECUPERO_EXTRA : esercizio.recupero;
 }
 
+/** Nelle coppie il primo esercizio non ha recupero; se il compagno è finito o saltato, vale quello del blocco. */
+export function recuperoDopo(esercizio, rir, prossimo, tutti) {
+  if (esercizio.recupero || prossimo !== esercizio.id) return recupero(esercizio, rir);
+  return recupero({ recupero: Math.max(...tutti.filter((e) => e.blocco === esercizio.blocco).map((e) => e.recupero)) }, rir);
+}
+
+// ---------- Orologio della seduta ----------
+// Stime: 4 secondi a ripetizione, 15 per spostarsi tra una serie e l'altra, 60 per preparare una macchina nuova.
+const SECONDI_RIPETIZIONE = 4; const SECONDI_PASSAGGIO = 15; const SECONDI_MACCHINA = 60;
+const TOLLERANZA = 3; // minuti oltre la durata prima di proporre di saltare qualcosa
+export const SEDUTA_DIMENTICATA = 120; // minuti
+export function secondiMancanti(esercizio, fase, fatte) {
+  const r = esercizio.fasi[fase];
+  const n = Math.max(0, r.serie - fatte);
+  const lavoro = r.max * (esercizio.tenuta ? esercizio.tenuta + 1 : SECONDI_RIPETIZIONE) * (esercizio.perLato ? 2 : 1);
+  return n * (lavoro + esercizio.recupero + SECONDI_PASSAGGIO) + (fatte || !n ? 0 : SECONDI_MACCHINA);
+}
+/** Minuti trascorsi (riscaldamento compreso, perché la seduta nasce alla prima serie), minuti che mancano e cosa saltare se è tardi. */
+export function orologio(scheda, daFare, seduta, ora) {
+  const fatte = (e) => seduta.serie[e.id]?.length ?? 0;
+  const resto = (e) => secondiMancanti(e, seduta.fase, fatte(e)) / 60;
+  const trascorsi = scheda.riscaldamento.minuti + 1 + Math.max(0, new Date(ora) - new Date(seduta.inizio)) / 60000;
+  const mancano = daFare.reduce((t, e) => t + resto(e), 0) + scheda.defaticamento.minuti;
+  const ordine = (e) => scheda.esercizi.find((x) => x.id === gruppo(e))?.saltabile;
+  const tardi = trascorsi + mancano > scheda.durata + TOLLERANZA;
+  const salta = tardi ? daFare.filter((e) => ordine(e) && !fatte(e)).sort((a, b) => ordine(a) - ordine(b))[0] : null;
+  return { trascorsi, mancano, tardi, salta: salta ? { id: salta.id, minuti: Math.round(resto(salta)) } : null };
+}
+
+// ---------- Correzione di una seduta conclusa ----------
+/** `righe`: id → serie con `peso`, `reps` e `rir` come testo (null = non previsto). Restituisce una seduta nuova o spiega cosa non va. */
+export function correggiSeduta(seduta, righe, nome = (id) => id) {
+  const serie = {};
+  for (const [id, lista] of Object.entries(righe)) {
+    const pronte = lista.map((x, i) => {
+      const errore = (t) => { throw new Error(`${nome(id)}, serie ${i + 1}: ${t}`); };
+      const peso = x.peso === null ? null : leggiNumero(x.peso);
+      const reps = leggiNumero(x.reps);
+      if (x.peso !== null && (!peso || peso > 500)) errore('il peso non è valido.');
+      if (!reps || !Number.isInteger(reps) || reps > 100) errore('le ripetizioni non sono valide.');
+      return { peso, reps, rir: x.rir === null ? null : Number(x.rir), ...(x.ora ? { ora: x.ora } : {}) };
+    });
+    if (pronte.length) serie[id] = pronte;
+  }
+  if (!Object.keys(serie).length) throw new Error('Non resta nessuna serie: per toglierla tutta usa «Elimina questa seduta».');
+  return { ...seduta, serie };
+}
+
 /** La nota dell'ultima volta: non si va più indietro, perché una nota vecchia non dice com'è adesso. */
 export function ultimaNota(sedute, id) {
   const s = concluse(sedute).filter((x) => x.serie[id]?.length || x.note?.[id]).at(-1);

@@ -124,6 +124,11 @@ nav button[aria-current=page] { color: var(--testo); box-shadow: inset 0 3px var
 #timer.finito { background: var(--caldo); color: #191919; animation: pulsa .5s ease-in-out 6 alternate; }
 @keyframes pulsa { to { transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { #timer.finito { animation: none; } }
+#ritardo:not(:empty) { margin-top: 14px; }
+.correggi { display: grid; grid-template-columns: 1fr 1fr 1fr 44px; align-items: end; gap: 8px; margin-top: 12px; }
+.correggi label { min-width: 0; font-size: 13px; color: var(--tenue); }
+.correggi .pericolo { grid-column: 4; width: 44px; height: 48px; }
+.correggi input, .correggi select { display: block; width: 100%; height: 48px; margin-top: 4px; padding: 0 4px; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); color: var(--testo); text-align: center; font: 600 18px -apple-system, system-ui, sans-serif; }
 .scelta { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .scelta input { width: 24px; height: 24px; flex: none; accent-color: var(--azione); }
 
@@ -136,6 +141,8 @@ nav button[aria-current=page] { color: var(--testo); box-shadow: inset 0 3px var
   .mini { flex-basis: 76px; height: 64px; }
   .campo { grid-template-columns: 52px 1fr 52px; }
   .campo > :first-child { grid-column: 1 / -1; }
+  .correggi { gap: 6px; }
+  .correggi label { font-size: 12px; }
   #timer { gap: 4px; padding-left: 14px; }
   #timer output { font-size: 16px; }
   #timer button { padding: 0 8px; }

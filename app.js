@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.2'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
+const VERSIONE = '2026-12-27.3'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
@@ -27,6 +27,7 @@ let conclusa = null;        // inizio della seduta appena conclusa, per il riepi
 let aperto = null;          // esercizio espanso
 let bozze = {};             // valori scritti e non ancora registrati
 const saltati = new Set();  // esercizi saltati in questa seduta
+let correzione = null;      // seduta conclusa che si sta correggendo: { inizio, righe, errore }
 let scelte = {};            // alternative scelte a mano per questa seduta
 
 // ---------- Memoria ----------
@@ -123,7 +124,7 @@ function cartaEsercizio(e) {
       ${!fotoGrande && e.foto ? `<span class="mini"><img src="${sicuro(e.foto)}" alt="" width="960" height="720" loading="lazy"><span class="sigla">${e.sigla}</span></span>` : `<span class="sigla">${e.sigla}</span>`}
       <span><h2>${sicuro(e.nome)}</h2>${e.muscoli ? `<span class="muscoli">${sicuro(e.muscoli)}</span>` : ''}<span class="dose">${prescrizione}${saltati.has(e.id) ? ' · saltato' : ''}</span></span>
       <span class="tacche" role="img" aria-label="${fatte.length} serie su ${regola.serie}">${Array.from({ length: Math.max(regola.serie, fatte.length) }, (_, i) => `<i class="${i < fatte.length ? 'piena' : ''}"></i>`).join('')}</span>
-    </button>${corpo}</section>`;
+    </button>${espanso && inCorso() ? `<div id="ritardo" role="status">${testoRitardo()}</div>` : ''}${corpo}</section>`;
 }
 
 function cartaNote(e) {
@@ -201,6 +202,32 @@ function calendario() {
     <button class="chiudi" data-calendario>Chiudi</button></dialog>`;
 }
 
+// ---------- Orologio della seduta ----------
+function statoOrologio() {
+  const s = inCorso();
+  return s ? c.orologio(scheda, diOggi().filter((e) => !saltati.has(e.id)), s, adesso()) : null;
+}
+function testoOrologio() {
+  const o = statoOrologio();
+  if (!o) return '';
+  if (o.trascorsi > c.SEDUTA_DIMENTICATA) return 'Seduta ancora aperta: ricordati di concluderla.';
+  const fine = new Date(Date.now() + o.mancano * 60000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return `Minuto ${Math.floor(o.trascorsi)} di ${scheda.durata}, <span class="intero">fine verso le ${fine}</span>`;
+}
+function testoRitardo() {
+  const o = statoOrologio();
+  if (!o?.salta || o.trascorsi > c.SEDUTA_DIMENTICATA) return '';
+  return `<p class="nota"><span class="forte">Sei in ritardo di circa ${Math.round(o.trascorsi + o.mancano - scheda.durata)} minuti.</span></p>
+    <button class="secondario" data-salta-ora="${o.salta.id}">Salta ${sicuro(nomeDi(o.salta.id))} <span class="intero">(circa ${o.salta.minuti} min)</span></button>`;
+}
+function aggiornaOrologio() {
+  if (pagina !== 'oggi' || !inCorso()) return;
+  for (const [id, testo] of [['orologio', testoOrologio()], ['ritardo', testoRitardo()]]) {
+    const p = document.getElementById(id);
+    if (p && p.dataset.ultimo !== testo) { p.innerHTML = testo; p.dataset.ultimo = testo; }
+  }
+}
+
 function vistaOggi() {
   const corrente = inCorso();
   const f = c.faseCorrente(sedute, scheda, adesso());
@@ -213,7 +240,8 @@ function vistaOggi() {
   return `<header class="copertina">
       <div>${dataConCalendario(corrente?.inizio ?? adesso())}
         <h1>${corrente ? 'Seduta in corso' : sicuro(scheda.titolo)}</h1>
-        <p><span class="etichetta">${sicuro(fase.nome)}</span> <span class="intero">seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</span></p></div>
+        <p><span class="etichetta">${sicuro(fase.nome)}</span> <span class="intero">seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</span></p>
+        ${corrente ? `<p id="orologio">${testoOrologio()}</p>` : ''}</div>
       ${anello(fatte, previste)}
     </header>
     <p>${sicuro(fase.obiettivo)}</p>
@@ -245,11 +273,11 @@ function registra(e, riquadro) {
   (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null, ora: b.ora ?? adesso() });
   delete b.ora;
   salva();
-  const riposo = c.recupero(e, b.rir);
+  aperto = prossimo();
+  const riposo = c.recuperoDopo(e, b.rir, aperto, diOggi());
   b.rir = null;
   if (riposo) avviaTimer(riposo); else fermaTimer();
   tieniAcceso();
-  aperto = prossimo();
   disegna();
   mostraAperto();
 }
@@ -395,7 +423,38 @@ function testoBackup() {
   return quando || 'Nessuna seduta conclusa.';
 }
 
+function apriCorrezione(inizio) {
+  const s = sedute.find((x) => x.inizio === inizio);
+  const testo = (n) => (n === null ? null : String(n).replace('.', ','));
+  correzione = { inizio, errore: '', righe: Object.fromEntries(Object.entries(s.serie).filter(([, l]) => l.length)
+    .map(([id, l]) => [id, l.map((x) => ({ ...x, peso: testo(x.peso), reps: testo(x.reps), rir: testo(x.rir) }))])) };
+}
+function vistaCorrezione() {
+  const casella = (id, i, campo, etichetta, x, tastiera) => `<label>${etichetta}<input data-cor="${id}" data-i="${i}" data-dato="${campo}" inputmode="${tastiera}" autocomplete="off" value="${sicuro(x[campo])}"></label>`;
+  const riga = (id, x, i) => `<div class="correggi">
+      ${x.peso === null ? '' : casella(id, i, 'peso', 'Peso (kg)', x, 'decimal')}${casella(id, i, 'reps', 'Ripetizioni', x, 'numeric')}
+      ${x.rir === null ? '' : `<label>RIR<select data-cor="${id}" data-i="${i}" data-dato="rir">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${String(n) === x.rir ? 'selected' : ''}>${n === 5 ? '5+' : n}</option>`).join('')}</select></label>`}
+      <button class="pericolo" data-togli-riga="${i}" data-id="${id}" aria-label="Togli la serie ${i + 1} di ${sicuro(nomeDi(id))}">✕</button></div>`;
+  return `<h1>Correggi la seduta</h1><p>${giorno(correzione.inizio)}</p>
+    ${Object.entries(correzione.righe).map(([id, l]) => `<div class="carta"><h2>${sicuro(nomeDi(id))}</h2>
+      ${l.map((x, i) => riga(id, x, i)).join('') || '<p class="tenue">Nessuna serie: salvando, l\'esercizio esce dalla seduta.</p>'}
+      ${l.length ? `<button class="secondario" data-aggiungi-riga="${id}">Aggiungi una serie</button>` : ''}</div>`).join('')}
+    <div class="errore" role="alert">${sicuro(correzione.errore)}</div>
+    <button class="primario" data-salva-correzione>Salva le correzioni</button>
+    <button class="secondario" data-annulla-correzione>Annulla</button>`;
+}
+function salvaCorrezione() {
+  try {
+    const nuova = c.correggiSeduta(sedute.find((s) => s.inizio === correzione.inizio), correzione.righe, nomeDi);
+    sedute = sedute.map((s) => (s.inizio === nuova.inizio ? nuova : s));
+    for (const id of Object.keys(bozze)) if (!serieDi(id).length) delete bozze[id]; // il peso proposto si ricalcola
+    correzione = null;
+    segnaModificato(); salva();
+  } catch (e) { correzione.errore = e.message; }
+}
+
 function vistaDati() {
+  if (correzione) return vistaCorrezione();
   const fatte = sedute.filter((s) => s.fine);
   return `<h1>Dati</h1>
     <div class="carta"><h2>Backup</h2>
@@ -413,6 +472,7 @@ function vistaDati() {
     <div class="carta"><h2>Sedute</h2>
       ${[...fatte].reverse().map((s) => `<details class="seduta"><summary>${breve(s.inizio)}, fase ${s.fase}</summary>
         ${Object.entries(s.serie).filter(([, l]) => l.length).map(([id, l]) => `<p><span class="forte">${sicuro(nomeDi(id))}</span><br>${l.map((x) => unaSerie(esercizio(id), x)).join(' | ')}${s.note?.[id] ? `<br>Nota: ${sicuro(s.note[id])}` : ''}</p>`).join('')}
+        <button class="secondario" data-correggi="${s.inizio}">Correggi questa seduta</button>
         <button class="pericolo" data-elimina="${s.inizio}">Elimina questa seduta</button></details>`).join('') || '<p>Ancora nessuna.</p>'}
     </div>
     <div class="carta"><h2>Versione dell'app</h2><p>${VERSIONE}</p>
@@ -464,7 +524,7 @@ async function importa(file) {
     if (sedute.length && !confirm(`Sostituire le ${sedute.length} sedute presenti con le ${nuove.length} del backup?`)) return;
     macchine = nuoveMacchine ?? macchine; // i backup vecchi non hanno pesi e regolazioni: restano quelli presenti
     regolazioni = nuoveRegolazioni ?? regolazioni;
-    sedute = nuove; bozze = {}; scelte = {}; saltati.clear(); aperto = null;
+    sedute = nuove; correzione = null; bozze = {}; scelte = {}; saltati.clear(); aperto = null;
     segnaModificato();
     if (salva()) alert(`Importate ${nuove.length} sedute.`);
   } catch (e) {
@@ -509,6 +569,12 @@ document.addEventListener('click', (ev) => {
     riquadro.querySelector('.errore').textContent = '';
   } else if ('registra' in d) registra(e, riquadro);
   else if ('salvaPesi' in d) salvaPesi(e, riquadro);
+  else if (d.saltaOra) { saltati.add(d.saltaOra); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
+  else if (d.correggi) { apriCorrezione(d.correggi); disegna(); scrollTo(0, 0); }
+  else if (d.togliRiga) { correzione.righe[d.id].splice(Number(d.togliRiga), 1); disegna(); }
+  else if (d.aggiungiRiga) { const l = correzione.righe[d.aggiungiRiga]; const { ora, ...copia } = l.at(-1); l.push(copia); disegna(); }
+  else if ('salvaCorrezione' in d) { salvaCorrezione(); disegna(); if (!correzione) scrollTo(0, 0); }
+  else if ('annullaCorrezione' in d) { correzione = null; disegna(); scrollTo(0, 0); }
   else if ('salta' in d) { saltati.add(e.id); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
   else if (d.cambia) { scelte[c.gruppo(e)] = d.cambia; saltati.delete(e.id); aperto = d.cambia; disegna(); mostraAperto(); }
   else if (d.togli) {
@@ -531,6 +597,8 @@ document.addEventListener('pointerover', (ev) => {
   if (d) ev.target.closest('.carta').querySelector('.lettura').textContent = d;
 });
 document.addEventListener('input', (ev) => {
+  const { cor, i, dato } = ev.target.dataset;
+  if (cor && correzione) correzione.righe[cor][Number(i)][dato] = ev.target.value;
   const es = ev.target.closest('[data-es]');
   if (es && ev.target.dataset.testo) salvaTesto(esercizio(es.dataset.es), ev.target.dataset.testo, ev.target.value);
   if (es && ev.target.dataset.campo) bozza(esercizio(es.dataset.es))[ev.target.dataset.campo] = ev.target.value;
@@ -541,8 +609,8 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!scheda || document.visibilityState !== 'visible') return;
-  if (!inCorso() && pagina !== 'riepilogo' && !aperto && !calendarioAperto) cercaAggiornamento(false);
-  if (inCorso()) tieniAcceso();
+  if (!inCorso() && pagina !== 'riepilogo' && !aperto && !calendarioAperto && !correzione) cercaAggiornamento(false);
+  if (inCorso()) { tieniAcceso(); aggiornaOrologio(); }
   else if (pagina === 'oggi' && !aperto) disegna(); // la data può essere cambiata
 });
 
@@ -551,6 +619,7 @@ try {
   carica();
   disegna();
   cercaAggiornamento(false);
+  setInterval(aggiornaOrologio, 15000);
 } catch (e) {
   vista.innerHTML = `<h1>Non riesco ad aprire la scheda</h1><p>Controlla la connessione e riapri l'app.</p><p class="tenue">${sicuro(e.message)}</p>`;
 }
