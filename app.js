@@ -1,5 +1,7 @@
 import * as c from './calcoli.js';
 
+const VERSIONE = '2026-12-27.1'; // da cambiare a ogni pubblicazione: è così che l'app si accorge di essere vecchia
+
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
 const CHIAVE_MODIFICATO = 'palestra-backup-superato'; // sedute eliminate o importate dopo l'ultima esportazione
@@ -413,7 +415,26 @@ function vistaDati() {
         ${Object.entries(s.serie).filter(([, l]) => l.length).map(([id, l]) => `<p><span class="forte">${sicuro(nomeDi(id))}</span><br>${l.map((x) => unaSerie(esercizio(id), x)).join(' | ')}${s.note?.[id] ? `<br>Nota: ${sicuro(s.note[id])}` : ''}</p>`).join('')}
         <button class="pericolo" data-elimina="${s.inizio}">Elimina questa seduta</button></details>`).join('') || '<p>Ancora nessuna.</p>'}
     </div>
+    <div class="carta"><h2>Versione dell'app</h2><p>${VERSIONE}</p>
+      <button class="secondario" data-aggiorna>Cerca aggiornamenti</button><p id="esito-versione" role="status"></p></div>
     <p class="tenue">I dati restano su questo telefono: l'app non li invia a nessuno.</p>`;
+}
+
+/** L'iPhone tiene l'app in memoria e riaprirla non la ricarica: qui si confronta la versione in uso con quella online. */
+async function cercaAggiornamento(chiesto) {
+  let online;
+  try { online = (await (await fetch('app.js', { cache: 'no-cache' })).text()).match(/const VERSIONE = '([^']+)'/)?.[1]; } catch { /* senza rete */ }
+  const esito = (t) => { const p = document.getElementById('esito-versione'); if (chiesto && p) p.textContent = t; };
+  if (!online) return esito('Non riesco a controllare: serve la rete.');
+  if (online === VERSIONE) return esito('Hai già l\'ultima versione.');
+  if (inCorso()) return esito('C\'è una versione nuova: si installa dopo aver concluso la seduta.');
+  // Da sola ricarica una volta per versione, così una rete lenta non la fa girare a vuoto.
+  try {
+    if (!chiesto && sessionStorage.getItem('palestra-provata') === online) return undefined;
+    sessionStorage.setItem('palestra-provata', online);
+  } catch { if (!chiesto) return undefined; }
+  location.reload();
+  return undefined;
 }
 
 async function esporta() {
@@ -498,6 +519,7 @@ document.addEventListener('click', (ev) => {
   } else if ('concludi' in d) concludi();
   else if (d.timer) { if (d.timer === '0') fermaTimer(); else avviaTimer(Math.max(0, (fineTimer - Date.now()) / 1000) + Number(d.timer)); }
   else if ('provaSuono' in d) preparaAudio().then(suona);
+  else if ('aggiorna' in d) cercaAggiornamento(true);
   else if ('esporta' in d) esporta();
   else if ('importa' in d) document.getElementById('file').click();
   else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); segnaModificato(); salva(); disegna(); }
@@ -519,6 +541,7 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!scheda || document.visibilityState !== 'visible') return;
+  if (!inCorso() && pagina !== 'riepilogo' && !aperto && !calendarioAperto) cercaAggiornamento(false);
   if (inCorso()) tieniAcceso();
   else if (pagina === 'oggi' && !aperto) disegna(); // la data può essere cambiata
 });
@@ -527,6 +550,7 @@ try {
   scheda = await (await fetch('scheda.json')).json();
   carica();
   disegna();
+  cercaAggiornamento(false);
 } catch (e) {
   vista.innerHTML = `<h1>Non riesco ad aprire la scheda</h1><p>Controlla la connessione e riapri l'app.</p><p class="tenue">${sicuro(e.message)}</p>`;
 }

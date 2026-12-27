@@ -79,7 +79,7 @@ nav button[aria-current=page] { color: var(--testo); box-shadow: inset 0 3px var
 /* ---------- Copertina, foto e avanzamento ---------- */
 .copertina { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; margin-bottom: 14px; border-radius: 26px; color: #fff;
   background: radial-gradient(120% 140% at 100% 0, #2a76cc, transparent 60%), linear-gradient(150deg, #10315c, #0a1a31); }
-.copertina h1 { font-size: 27px; margin: 2px 0 10px; }
+.copertina h1 { font-size: 21px; margin: 2px 0 10px; }
 .copertina p { margin: 0; font-size: 15px; color: #d5e3f5; }
 .etichetta { display: inline-block; background: #ffffff24; color: #fff; font-weight: 600; border-radius: 99px; padding: 3px 11px; margin: 0 4px 4px 0; }
 .anello { flex: 0 0 86px; width: 86px; margin: 0; }
