@@ -11,7 +11,7 @@
   "esercizi": [
     {
       "id": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press orizzontale",
-      "foto": "foto/leg-press.jpg", "muscoli": "Cosce, glutei",
+      "foto": "foto/leg-press.jpg", "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce",
       "carico": true, "indice": true, "passo": 5, "recupero": 90,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
       "istruzioni": [
@@ -22,8 +22,20 @@
       ]
     },
     {
+      "id": "leg-press-una-gamba", "alternativaDi": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press a una gamba",
+      "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce, stabilità del bacino",
+      "carico": true, "indice": true, "passo": 5, "recupero": 90, "perLato": true,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },
+      "istruzioni": [
+        "Stessa macchina: parti da meno di metà del peso che usi con due gambe.",
+        "Un piede a metà pedana, ginocchio in linea con la punta; l'altro piede a terra.",
+        "Bacino e schiena restano fermi e appoggiati: se il bacino ruota o si stacca, riduci peso o ampiezza.",
+        "Fai entrambe le gambe, poi recupera."
+      ]
+    },
+    {
       "id": "chest-press", "blocco": 2, "sigla": "2a", "nome": "Chest press",
-      "foto": "foto/chest-press.jpg", "muscoli": "Petto, spalle, tricipiti",
+      "foto": "foto/chest-press.jpg", "muscoli": "Petto", "secondari": "Spalle davanti, tricipiti",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
       "istruzioni": [
@@ -33,8 +45,19 @@
       ]
     },
     {
+      "id": "pectoral-machine", "alternativaDi": "chest-press", "blocco": 2, "sigla": "2a", "nome": "Pectoral machine",
+      "muscoli": "Petto", "secondari": "Spalle davanti",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 10, "max": 15 } },
+      "istruzioni": [
+        "Schiena appoggiata, gomiti poco piegati all'altezza del petto.",
+        "Apri solo finché le braccia sono in linea con il petto, non oltre.",
+        "Chiudi piano davanti a te, senza slancio."
+      ]
+    },
+    {
       "id": "rematore", "blocco": 2, "sigla": "2b", "nome": "Rematore con petto appoggiato",
-      "foto": "foto/rematore.jpg", "muscoli": "Dorso, bicipiti",
+      "foto": "foto/rematore.jpg", "muscoli": "Centro della schiena, dorsali", "secondari": "Bicipiti, spalle dietro",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
       "istruzioni": [
@@ -43,8 +66,19 @@
       ]
     },
     {
+      "id": "alzate-posteriori", "alternativaDi": "rematore", "blocco": 2, "sigla": "2b", "nome": "Alzate posteriori alla macchina",
+      "muscoli": "Alta schiena, spalle dietro", "secondari": "Trapezio",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 60, "primo": true,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 10, "max": 15 } },
+      "istruzioni": [
+        "È la pectoral machine usata al contrario: petto contro lo schienale.",
+        "Apri le braccia fino alla linea delle spalle, gomiti poco piegati.",
+        "Spalle lontane dalle orecchie e petto sempre appoggiato. Peso leggero."
+      ]
+    },
+    {
       "id": "leg-curl", "blocco": 3, "sigla": "3a", "nome": "Leg curl seduto",
-      "muscoli": "Dietro le cosce",
+      "muscoli": "Femorali (dietro le cosce)", "secondari": "Polpacci",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 12 } },
       "istruzioni": [
@@ -54,8 +88,19 @@
       ]
     },
     {
+      "id": "leg-curl-sdraiato", "alternativaDi": "leg-curl", "blocco": 3, "sigla": "3a", "nome": "Leg curl sdraiato",
+      "muscoli": "Femorali (dietro le cosce)", "secondari": "Polpacci",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 12 } },
+      "istruzioni": [
+        "Pancia in giù, bacino premuto sul lettino, perno della macchina all'altezza del ginocchio.",
+        "Se il bacino si alza o la schiena si inarca, riduci il peso.",
+        "Se senti fastidio alla schiena o tirare dietro la gamba, torna al leg curl seduto."
+      ]
+    },
+    {
       "id": "lat-machine", "blocco": 3, "sigla": "3b", "nome": "Lat machine, presa neutra",
-      "foto": "foto/lat-machine.jpg", "muscoli": "Dorsali, bicipiti",
+      "foto": "foto/lat-machine.jpg", "muscoli": "Dorsali", "secondari": "Bicipiti, centro della schiena",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },
       "istruzioni": [
@@ -64,8 +109,19 @@
       ]
     },
     {
+      "id": "pulldown-braccia-tese", "alternativaDi": "lat-machine", "blocco": 3, "sigla": "3b", "nome": "Pulldown a braccia tese al cavo",
+      "muscoli": "Dorsali", "secondari": "Tricipiti, addome",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 15 } },
+      "istruzioni": [
+        "In piedi davanti al cavo alto, ginocchia morbide, braccia quasi tese.",
+        "Porta la barra dal viso alle cosce muovendo solo le spalle.",
+        "Busto fermo, senza inarcare la schiena. Peso leggero."
+      ]
+    },
+    {
       "id": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Pallof press al cavo",
-      "foto": "foto/pallof-press.jpg", "muscoli": "Addome, stabilità",
+      "foto": "foto/pallof-press.jpg", "muscoli": "Addome e obliqui", "secondari": "Glutei, spalle",
       "carico": true, "indice": false, "passo": 2.5, "recupero": 0, "perLato": true,
       "fasi": { "1": { "serie": 2, "min": 10, "max": 10 }, "2": { "serie": 2, "min": 10, "max": 10 } },
       "istruzioni": [
@@ -75,13 +131,35 @@
       ]
     },
     {
+      "id": "passi-laterali-cavo", "alternativaDi": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Passi laterali al cavo",
+      "muscoli": "Addome e obliqui", "secondari": "Glutei, spalle",
+      "carico": true, "indice": false, "passo": 2.5, "recupero": 0, "perLato": true,
+      "fasi": { "1": { "serie": 2, "min": 5, "max": 5 }, "2": { "serie": 2, "min": 5, "max": 5 } },
+      "istruzioni": [
+        "Di fianco al cavo, maniglia al petto, poi braccia distese davanti a te.",
+        "Fai due passi di lato allontanandoti dal cavo e torna: è una ripetizione.",
+        "Il busto non ruota. Parti con meno peso del Pallof press."
+      ]
+    },
+    {
       "id": "bird-dog", "blocco": 4, "sigla": "4b", "nome": "Bird dog a terra",
-      "foto": "foto/bird-dog.jpg", "muscoli": "Schiena, glutei, equilibrio",
+      "foto": "foto/bird-dog.jpg", "muscoli": "Muscoli profondi della schiena, glutei", "secondari": "Addome, spalle",
       "carico": false, "indice": false, "passo": 0, "recupero": 30, "perLato": true, "tenuta": 5,
       "fasi": { "1": { "serie": 2, "min": 6, "max": 6 }, "2": { "serie": 2, "min": 6, "max": 6 } },
       "istruzioni": [
         "A quattro zampe, allunga braccio e gamba opposti.",
         "Tieni 5 secondi con il bacino fermo, poi cambia lato."
+      ]
+    },
+    {
+      "id": "abductor-machine", "alternativaDi": "bird-dog", "blocco": 4, "sigla": "4b", "nome": "Abductor machine",
+      "muscoli": "Glutei laterali", "secondari": "Stabilità del bacino",
+      "carico": true, "indice": false, "passo": 5, "recupero": 30,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 12, "max": 15 } },
+      "istruzioni": [
+        "Seduto, schiena appoggiata, cuscinetti all'esterno delle ginocchia.",
+        "Apri piano, fermati un secondo e torna senza far sbattere i pesi.",
+        "Non staccare il bacino dal sedile."
       ]
     }
   ]

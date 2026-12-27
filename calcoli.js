@@ -46,6 +46,24 @@ export function faseCorrente(sedute, scheda, oggi) {
   return { id: scheda.fasi.at(-1).id, numero: 1, totale: null };
 }
 
+/** Esercizio principale e alternativa allenano gli stessi muscoli: il gruppo prende l'id del principale. */
+export const gruppo = (e) => e.alternativaDi ?? e.id;
+
+/**
+ * Esercizi della seduta, uno per gruppo. Vale quello già iniziato, poi quello scelto a mano, poi quello che non è
+ * stato fatto l'ultima volta; se il gruppo non è mai stato fatto, quello segnato `primo` o il principale.
+ */
+export function esercizi(scheda, sedute, serie = {}, scelte = {}) {
+  return [...new Set(scheda.esercizi.map(gruppo))].map((g) => {
+    const membri = scheda.esercizi.filter((e) => gruppo(e) === g);
+    const ultima = concluse(sedute).filter((s) => membri.some((e) => s.serie[e.id]?.length)).at(-1);
+    return membri.find((e) => serie[e.id]?.length)
+      ?? membri.find((e) => e.id === scelte[g])
+      ?? (ultima && membri.find((e) => !ultima.serie[e.id]?.length))
+      ?? membri.find((e) => e.primo) ?? membri[0];
+  });
+}
+
 /** Prossimo esercizio: finisce un blocco prima di passare al successivo e alterna le coppie. */
 export function prossimoEsercizio(scheda, fase, serie) {
   const blocchi = [...new Set(scheda.esercizi.map((e) => e.blocco))];
@@ -64,20 +82,23 @@ export function ultimaVolta(sedute, id) {
 
 const arrotonda = (peso, passo) => Math.max(passo, Math.floor(peso / passo + 1e-9) * passo);
 
-/** Peso proposto per la prossima seduta. `peso: null` significa: da trovare in palestra. */
-export function suggerimento(esercizio, sedute, oggi) {
+/**
+ * Peso proposto per la prossima seduta. `peso: null` significa: da trovare in palestra.
+ * `compagni` sono gli id dello stesso gruppo: se i muscoli hanno lavorato con l'alternativa, non è una pausa.
+ */
+export function suggerimento(esercizio, sedute, oggi, compagni = [esercizio.id]) {
   if (!esercizio.carico) return { peso: null, azione: 'nessuno', testo: '' };
   const ultima = ultimaVolta(sedute, esercizio.id);
   if (!ultima) return { peso: null, azione: 'trova', testo: 'Prima volta: parti leggero e trova il peso.' };
 
   const serie = ultima.serie[esercizio.id];
   const peso = serie.at(-1).peso;
-  const pausa = giorniFra(ultima.inizio, oggi);
+  const pausa = Math.min(...compagni.map((id) => ultimaVolta(sedute, id)).filter(Boolean).map((s) => giorniFra(s.inizio, oggi)));
   if (pausa >= PAUSA_RIPARTI) {
     return { peso: null, azione: 'riparti', testo: 'Pausa lunga: riparti leggero e ritrova il peso.' };
   }
-  if (pausa >= PAUSA_RIDUCI) {
-    return { peso: arrotonda(peso * 0.9, esercizio.passo), azione: 'riduci', testo: 'Dopo la pausa riparti da circa il 90%.' };
+  if (pausa >= PAUSA_RIDUCI || giorniFra(ultima.inizio, oggi) >= PAUSA_RIPARTI) {
+    return { peso: arrotonda(peso * 0.9, esercizio.passo), azione: 'riduci', testo: 'Non lo fai da un po\': riparti da circa il 90%.' };
   }
 
   const regola = esercizio.fasi[ultima.fase];
