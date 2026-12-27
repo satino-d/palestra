@@ -1,0 +1,88 @@
+{
+  "versione": 1,
+  "titolo": "Seduta unica, 45 minuti",
+  "avvertenza": "Fermati in caso di dolore: riduci peso o ampiezza e, se torna, salta l'esercizio.",
+  "fasi": [
+    { "id": 1, "nome": "Fase 1: tecnica", "sedute": 4, "obiettivo": "Impara i movimenti e trova i pesi. Tieni 3-4 ripetizioni di riserva." },
+    { "id": 2, "nome": "Fase 2: forza", "sedute": null, "obiettivo": "Fermati quando ne avresti ancora 2 (RIR 2). Sali di una tacca alla volta." }
+  ],
+  "riscaldamento": { "minuti": 6, "testo": "5 minuti di cyclette o ellittica facile, poi 1 minuto di mobilità di anche e spalle." },
+  "defaticamento": { "minuti": 3, "testo": "Camminata lenta e respirazione." },
+  "esercizi": [
+    {
+      "id": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press orizzontale",
+      "foto": "foto/leg-press.jpg", "muscoli": "Cosce, glutei",
+      "carico": true, "indice": true, "passo": 5, "recupero": 90,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
+      "istruzioni": [
+        "Prima delle serie, fanne una leggera di prova.",
+        "Piedi a metà pedana, larghi come le anche, ginocchia in linea con le punte.",
+        "Scendi al massimo fino a 80-90° e fermati prima che il bacino si stacchi dallo schienale.",
+        "Non bloccare le ginocchia in alto."
+      ]
+    },
+    {
+      "id": "chest-press", "blocco": 2, "sigla": "2a", "nome": "Chest press",
+      "foto": "foto/chest-press.jpg", "muscoli": "Petto, spalle, tricipiti",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
+      "istruzioni": [
+        "Maniglie a metà petto, gomiti a circa 45° dal busto.",
+        "Schiena appoggiata, senza inarcarla.",
+        "Poi passa subito al rematore."
+      ]
+    },
+    {
+      "id": "rematore", "blocco": 2, "sigla": "2b", "nome": "Rematore con petto appoggiato",
+      "foto": "foto/rematore.jpg", "muscoli": "Dorso, bicipiti",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
+      "istruzioni": [
+        "Tira i gomiti indietro senza staccare il petto dall'appoggio.",
+        "Torna piano, in 2-3 secondi."
+      ]
+    },
+    {
+      "id": "leg-curl", "blocco": 3, "sigla": "3a", "nome": "Leg curl seduto",
+      "muscoli": "Dietro le cosce",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 12 } },
+      "istruzioni": [
+        "Schiena contro lo schienale, perno della macchina all'altezza del ginocchio.",
+        "Se senti tirare o formicolare dietro la gamba, riduci l'ampiezza o salta l'esercizio.",
+        "Poi passa subito alla lat machine."
+      ]
+    },
+    {
+      "id": "lat-machine", "blocco": 3, "sigla": "3b", "nome": "Lat machine, presa neutra",
+      "foto": "foto/lat-machine.jpg", "muscoli": "Dorsali, bicipiti",
+      "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
+      "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },
+      "istruzioni": [
+        "Porta la barra verso la parte alta del petto, busto quasi fermo.",
+        "Mai dietro la nuca."
+      ]
+    },
+    {
+      "id": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Pallof press al cavo",
+      "foto": "foto/pallof-press.jpg", "muscoli": "Addome, stabilità",
+      "carico": true, "indice": false, "passo": 2.5, "recupero": 0, "perLato": true,
+      "fasi": { "1": { "serie": 2, "min": 10, "max": 10 }, "2": { "serie": 2, "min": 10, "max": 10 } },
+      "istruzioni": [
+        "In piedi di fianco al cavo, mani al petto.",
+        "Distendi le braccia e resisti alla rotazione: il busto non si muove.",
+        "Fai entrambi i lati, poi passa al bird dog."
+      ]
+    },
+    {
+      "id": "bird-dog", "blocco": 4, "sigla": "4b", "nome": "Bird dog a terra",
+      "foto": "foto/bird-dog.jpg", "muscoli": "Schiena, glutei, equilibrio",
+      "carico": false, "indice": false, "passo": 0, "recupero": 30, "perLato": true, "tenuta": 5,
+      "fasi": { "1": { "serie": 2, "min": 6, "max": 6 }, "2": { "serie": 2, "min": 6, "max": 6 } },
+      "istruzioni": [
+        "A quattro zampe, allunga braccio e gamba opposti.",
+        "Tieni 5 secondi con il bacino fermo, poi cambia lato."
+      ]
+    }
+  ]
+}

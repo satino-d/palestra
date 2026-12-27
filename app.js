@@ -1,0 +1,362 @@
+import * as c from './calcoli.js';
+
+const CHIAVE = 'palestra';
+const CHIAVE_BACKUP = 'palestra-ultimo-backup';
+const vista = document.getElementById('vista');
+const barraTimer = document.getElementById('timer');
+
+const kg = (n) => n.toLocaleString('it-IT', { maximumFractionDigits: 2 });
+const intero = (n) => Math.round(n).toLocaleString('it-IT');
+const giorno = (d) => new Date(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+const breve = (d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' });
+const sicuro = (t) => String(t).replace(/[&<>"']/g, (x) => `&#${x.charCodeAt(0)};`);
+
+let scheda;
+let sedute = [];
+let avviso = '';
+let pagina = 'oggi';
+let aperto = null;          // esercizio espanso
+let bozze = {};             // valori scritti e non ancora registrati
+const saltati = new Set();  // esercizi saltati in questa seduta
+
+// ---------- Memoria ----------
+function carica() {
+  let grezzo = null;
+  try {
+    grezzo = localStorage.getItem(CHIAVE);
+    if (grezzo) sedute = c.validaBackup(JSON.parse(grezzo));
+  } catch {
+    if (grezzo) try { localStorage.setItem(`${CHIAVE}-danneggiato`, grezzo); } catch { /* memoria non disponibile */ }
+    avviso = 'Non riesco a leggere i dati salvati. Se hai un backup, importalo dalla sezione Dati.';
+  }
+}
+function salva() {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(pacchetto()));
+    return true;
+  } catch {
+    avviso = 'ATTENZIONE: non riesco a salvare. Esporta subito un backup dalla sezione Dati.';
+    return false;
+  }
+}
+const pacchetto = () => ({ app: 'palestra', versione: 1, sedute });
+
+// ---------- Stato ----------
+const inCorso = () => sedute.find((s) => !s.fine);
+const adesso = () => new Date().toISOString();
+const faseAttuale = () => inCorso()?.fase ?? c.faseCorrente(sedute, scheda, adesso()).id;
+const serieDi = (id) => inCorso()?.serie[id] ?? [];
+const esercizio = (id) => scheda.esercizi.find((e) => e.id === id);
+const nomeDi = (id) => esercizio(id)?.nome ?? id;
+const prossimo = () => c.prossimoEsercizio(
+  { ...scheda, esercizi: scheda.esercizi.filter((e) => !saltati.has(e.id)) }, faseAttuale(), inCorso()?.serie ?? {});
+
+function bozza(e) {
+  if (!bozze[e.id]) {
+    const regola = e.fasi[faseAttuale()];
+    const fatta = serieDi(e.id).at(-1);
+    const peso = fatta ? fatta.peso : c.suggerimento(e, sedute, adesso()).peso;
+    bozze[e.id] = { peso: peso === null ? '' : String(peso).replace('.', ','), reps: String(fatta?.reps ?? regola.min), rir: null };
+  }
+  return bozze[e.id];
+}
+
+const unaSerie = (e, s) => `${s.peso === null ? '' : `${kg(s.peso)} kg × `}${s.reps}${e?.perLato ? ' per lato' : ''}${s.rir === null ? '' : ` · RIR ${s.rir === 5 ? '5+' : s.rir}`}`;
+
+// ---------- Oggi ----------
+function cartaEsercizio(e) {
+  const regola = e.fasi[faseAttuale()];
+  const fatte = serieDi(e.id);
+  const espanso = aperto === e.id;
+  const reps = regola.min === regola.max ? regola.max : `${regola.min}-${regola.max}`;
+  const prescrizione = `${regola.serie} × ${reps}${e.perLato ? ' per lato' : ''}${e.tenuta ? `, ${e.tenuta} s di tenuta` : ''}`;
+  const fotoGrande = espanso && e.foto && !fatte.length; // poi si rimpicciolisce e lascia spazio ai comandi
+  let corpo = '';
+  if (espanso) {
+    const b = bozza(e);
+    const ultima = c.ultimaVolta(sedute, e.id);
+    const sugg = c.suggerimento(e, sedute, adesso());
+    corpo = `
+      <details ${fatte.length ? '' : 'open'}><summary>Come si fa</summary><ul>${e.istruzioni.map((t) => `<li>${sicuro(t)}</li>`).join('')}</ul></details>
+      ${ultima ? `<p class="tenue">Ultima volta (${breve(ultima.inizio)}): ${ultima.serie[e.id].map((s) => unaSerie(e, s)).join(' | ')}</p>` : ''}
+      ${sugg.testo ? `<p class="forte">${sugg.peso === null ? '' : `Oggi ${kg(sugg.peso)} kg. `}${sugg.testo}</p>` : ''}
+      ${fatte.length ? `<div class="serie">${fatte.map((s, i) => `<button data-togli="${i}" aria-label="Correggi la serie ${i + 1}">${i + 1}. ${unaSerie(e, s)} ✕</button>`).join('')}</div>` : ''}
+      ${e.carico ? campo('peso', 'Peso (kg)', b.peso, 'decimal') : ''}
+      ${campo('reps', e.perLato ? 'Ripetizioni per lato' : 'Ripetizioni', b.reps, 'numeric')}
+      ${e.carico ? `<p style="margin-top:14px">Quante ne avresti ancora fatte? (RIR)</p>
+      <div class="rir">${[0, 1, 2, 3, 4, 5].map((n) => `<button data-rir="${n}" aria-pressed="${b.rir === n}">${n === 5 ? '5+' : n}</button>`).join('')}</div>` : ''}
+      <div class="errore" role="alert"></div>
+      <button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>
+      ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}`;
+  }
+  return `<section class="carta ${fatte.length >= regola.serie ? 'fatto' : ''} ${espanso ? 'attivo' : ''}" data-es="${e.id}">
+    ${fotoGrande ? `<img class="foto" src="${sicuro(e.foto)}" alt="${sicuro(e.nome)}: posizione dell'esercizio" width="960" height="720">` : ''}
+    <button class="testa" data-apri aria-expanded="${espanso}">
+      ${!fotoGrande && e.foto ? `<span class="mini"><img src="${sicuro(e.foto)}" alt="" width="960" height="720" loading="lazy"><span class="sigla">${e.sigla}</span></span>` : `<span class="sigla">${e.sigla}</span>`}
+      <span><h2>${sicuro(e.nome)}</h2><span class="tenue">${sicuro(e.muscoli ?? '')}</span><span class="dose">${prescrizione}${saltati.has(e.id) ? ' · saltato' : ''}</span></span>
+      <span class="tacche" role="img" aria-label="${fatte.length} serie su ${regola.serie}">${Array.from({ length: Math.max(regola.serie, fatte.length) }, (_, i) => `<i class="${i < fatte.length ? 'piena' : ''}"></i>`).join('')}</span>
+    </button>${corpo}</section>`;
+}
+
+const campo = (nome, etichetta, valore, tastiera) => `<div class="campo">
+  <label for="c-${nome}">${etichetta}</label>
+  <button data-passo="-1" data-campo="${nome}" aria-label="Diminuisci">−</button>
+  <input id="c-${nome}" data-campo="${nome}" inputmode="${tastiera}" autocomplete="off" value="${sicuro(valore)}">
+  <button data-passo="1" data-campo="${nome}" aria-label="Aumenta">+</button></div>`;
+
+function anello(fatte, previste) {
+  const giro = 2 * Math.PI * 34;
+  return `<svg class="anello" viewBox="0 0 80 80" role="img" aria-label="${fatte} serie su ${previste}">
+    <circle cx="40" cy="40" r="34"/><circle class="arco" cx="40" cy="40" r="34" stroke-dasharray="${giro}" stroke-dashoffset="${giro * (1 - fatte / previste)}" ${fatte ? '' : 'visibility="hidden"'}/>
+    <text x="40" y="40">${fatte}/${previste}</text><text class="piccolo" x="40" y="55">serie</text></svg>`;
+}
+
+function vistaOggi() {
+  const corrente = inCorso();
+  const f = c.faseCorrente(sedute, scheda, adesso());
+  const fase = scheda.fasi.find((x) => x.id === faseAttuale());
+  const pausa = c.giorniDallUltima(sedute, adesso());
+  const previste = scheda.esercizi.reduce((t, e) => t + e.fasi[fase.id].serie, 0);
+  const fatte = scheda.esercizi.reduce((t, e) => t + Math.min(serieDi(e.id).length, e.fasi[fase.id].serie), 0);
+  return `<header class="copertina">
+      <div><p>${giorno(corrente?.inizio ?? adesso())}</p>
+        <h1>${corrente ? 'Seduta in corso' : sicuro(scheda.titolo)}</h1>
+        <p><span class="etichetta">${sicuro(fase.nome)}</span> seduta ${f.numero}${f.totale ? ` di ${f.totale}` : ''}</p></div>
+      ${anello(fatte, previste)}
+    </header>
+    <p>${sicuro(fase.obiettivo)}</p>
+    ${!corrente && pausa !== null ? `<p class="tenue">Ultima seduta: ${pausa === 0 ? 'oggi' : pausa === 1 ? 'ieri' : `${pausa} giorni fa`}.</p>` : ''}
+    <div class="carta"><h2>Riscaldamento, ${scheda.riscaldamento.minuti} minuti</h2><p>${sicuro(scheda.riscaldamento.testo)}</p></div>
+    ${scheda.esercizi.map(cartaEsercizio).join('')}
+    <div class="carta"><h2>Defaticamento, ${scheda.defaticamento.minuti} minuti</h2><p>${sicuro(scheda.defaticamento.testo)}</p></div>
+    <p class="tenue">${sicuro(scheda.avvertenza)}</p>
+    ${corrente ? '<button class="primario" data-concludi>Concludi la seduta</button>' : ''}`;
+}
+
+function registra(e, riquadro) {
+  const b = bozza(e);
+  const peso = e.carico ? c.leggiNumero(b.peso) : null;
+  const reps = c.leggiNumero(b.reps);
+  const errore = (t) => { riquadro.querySelector('.errore').textContent = t; };
+  if (e.carico && !peso) return errore('Scrivi il peso.');
+  if (!reps || !Number.isInteger(reps)) return errore('Scrivi le ripetizioni.');
+  if (e.carico && b.rir === null) return errore('Tocca quante ne avresti ancora fatte.');
+  let s = inCorso();
+  if (!s) {
+    s = { inizio: adesso(), fine: null, fase: faseAttuale(), serie: {} };
+    sedute.push(s);
+    navigator.storage?.persist?.();
+  }
+  (s.serie[e.id] ??= []).push({ peso, reps, rir: e.carico ? b.rir : null });
+  salva();
+  b.rir = null;
+  if (e.recupero) avviaTimer(e.recupero); else fermaTimer();
+  tieniAcceso();
+  aperto = prossimo();
+  disegna();
+  mostraAperto();
+}
+
+function concludi() {
+  const s = inCorso();
+  const mancano = prossimo();
+  if (mancano && !confirm(`Manca ancora: ${nomeDi(mancano)}. Concludi lo stesso?`)) return;
+  if (Object.values(s.serie).some((x) => x.length)) s.fine = adesso(); else sedute = sedute.filter((x) => x !== s);
+  salva();
+  bozze = {}; saltati.clear(); aperto = null;
+  fermaTimer();
+  blocco?.release?.(); blocco = null;
+  pagina = 'dati';
+  disegna();
+  scrollTo(0, 0);
+}
+
+const mostraAperto = () => document.querySelector('.attivo')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+// ---------- Recupero ----------
+let durataTimer = 1; let fineTimer = 0; let ticchettio; let audio; let blocco;
+function avviaTimer(secondi) {
+  fineTimer = Date.now() + secondi * 1000; durataTimer = Math.max(secondi, 1);
+  try { audio ??= new AudioContext(); audio.resume(); } catch { /* senza suono */ }
+  clearInterval(ticchettio);
+  ticchettio = setInterval(aggiornaTimer, 250);
+  barraTimer.innerHTML = '<output></output><button data-timer="30">+30 s</button><button data-timer="0">Chiudi</button>';
+  barraTimer.hidden = false;
+  aggiornaTimer();
+}
+function aggiornaTimer() {
+  const resto = Math.ceil((fineTimer - Date.now()) / 1000);
+  barraTimer.querySelector('output').textContent = resto > 0 ? `Recupero ${Math.floor(resto / 60)}:${String(resto % 60).padStart(2, '0')}` : 'Vai con la prossima';
+  barraTimer.style.setProperty('--resto', Math.max(0, Math.min(1, (fineTimer - Date.now()) / 1000 / durataTimer)));
+  if (resto <= 0) { clearInterval(ticchettio); suona(); }
+}
+function fermaTimer() { clearInterval(ticchettio); barraTimer.hidden = true; }
+function suona() {
+  if (audio?.state !== 'running') return;
+  const o = audio.createOscillator(); const g = audio.createGain();
+  o.frequency.value = 880; g.gain.value = 0.2;
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.35);
+}
+async function tieniAcceso() {
+  if (blocco && !blocco.released) return;
+  try { blocco = await navigator.wakeLock?.request('screen'); } catch { /* non disponibile */ }
+}
+
+// ---------- Progressi ----------
+function grafico(punti, unita, nome) {
+  const L = 340; const A = 170; const m = { s: 38, d: 14, a: 14, b: 26 };
+  const v = punti.map((p) => p.valore); const t = punti.map((p) => +new Date(p.data));
+  const ampiezza = Math.max(Math.max(...v) - Math.min(...v), Math.max(...v) * 0.1);
+  const passo = [1, 2, 5, 10, 20, 50, 100, 200].find((p) => ampiezza / p <= 4) ?? 500;
+  const min = Math.floor((Math.min(...v) - passo / 4) / passo) * passo;
+  const max = Math.ceil((Math.max(...v) + passo / 4) / passo) * passo;
+  const x = (d) => (t.length === 1 ? (L + m.s - m.d) / 2 : m.s + ((+new Date(d) - t[0]) / (t.at(-1) - t[0])) * (L - m.s - m.d - 8) + 4);
+  const y = (n) => A - m.b - ((n - min) / (max - min)) * (A - m.a - m.b);
+  const tacche = []; for (let n = min; n <= max; n += passo) tacche.push(n);
+  return `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="${sicuro(nome)}: da ${intero(v[0])} a ${intero(v.at(-1))}${unita}">
+    ${tacche.map((n) => `<line class="griglia" x1="${m.s}" x2="${L - m.d}" y1="${y(n)}" y2="${y(n)}"/><text x="${m.s - 6}" y="${y(n) + 4}" text-anchor="end">${intero(n)}</text>`).join('')}
+    <path class="traccia" d="${punti.map((p, i) => `${i ? 'L' : 'M'}${x(p.data)} ${y(p.valore)}`).join('')}"/>
+    ${punti.map((p) => `<circle class="punto ${p.fase === 1 ? 'tecnica' : ''}" cx="${x(p.data)}" cy="${y(p.valore)}" r="5"/>`).join('')}
+    ${punti.map((p) => `<circle class="bersaglio" cx="${x(p.data)}" cy="${y(p.valore)}" r="16" data-lettura="${breve(p.data)}: ${intero(p.valore)}${unita}"/>`).join('')}
+    <text x="${m.s}" y="${A - 6}">${breve(punti[0].data)}</text>
+    ${punti.length > 1 ? `<text x="${L - m.d}" y="${A - 6}" text-anchor="end">${breve(punti.at(-1).data)}</text>` : ''}
+  </svg><p class="lettura" aria-live="polite"></p>
+  <details><summary>Vedi i valori</summary><table><tr><th>Data</th><th>${unita ? 'kg' : 'Indice'}</th></tr>
+  ${[...punti].reverse().map((p) => `<tr><td>${breve(p.data)}</td><td>${intero(p.valore)}</td></tr>`).join('')}</table></details>`;
+}
+
+function vistaProgressi() {
+  const indice = c.indiceForza(sedute, scheda);
+  const ultimo = indice.at(-1);
+  const variazione = ultimo ? Math.round(ultimo.valore - 100) : 0;
+  const cartaIndice = ultimo
+    ? `<div class="grande">${intero(ultimo.valore)}</div><p>${variazione === 0 ? 'Come' : `${variazione > 0 ? '+' : '−'}${Math.abs(variazione)}% rispetto`} alla prima seduta di forza.</p>${grafico(indice, '', 'Indice di forza')}`
+    : `<p>Parte dalla prima seduta di fase 2, quando i pesi sono assestati. Quella seduta vale 100.</p>`;
+  const esercizi = scheda.esercizi.filter((e) => e.carico).map((e) => {
+    const p = c.storicoEsercizio(sedute, e.id);
+    if (!p.length) return '';
+    const ultima = c.ultimaVolta(sedute, e.id).serie[e.id];
+    return `<div class="carta"><h2>${sicuro(e.nome)}</h2>
+      <p>Ultimo peso ${kg(ultima.at(-1).peso)} kg, massimale stimato <span class="forte">${intero(p.at(-1).valore)} kg</span></p>
+      ${grafico(p, ' kg', e.nome)}</div>`;
+  }).join('');
+  return `<h1>Progressi</h1>
+    <div class="carta"><h2>Indice di forza</h2>${cartaIndice}</div>
+    ${esercizi || '<p>I grafici compaiono dopo la prima seduta conclusa.</p>'}
+    <p class="tenue">Massimale stimato con la formula di Epley, ripetizioni di riserva comprese. Punti vuoti: fase di tecnica, stima meno affidabile. Il confronto vale solo sulla stessa macchina.</p>`;
+}
+
+// ---------- Dati ----------
+function vistaDati() {
+  const fatte = sedute.filter((s) => s.fine);
+  let ultimo = null;
+  try { ultimo = localStorage.getItem(CHIAVE_BACKUP); } catch { /* memoria non disponibile */ }
+  const nuove = fatte.filter((s) => !ultimo || s.fine > ultimo).length;
+  return `<h1>Dati</h1>
+    <div class="carta"><h2>Backup</h2>
+      <p>${nuove ? `<span class="forte">${nuove} ${nuove === 1 ? 'seduta' : 'sedute'} senza backup.</span> Salvalo in iCloud Drive: se togli l'app dalla schermata Home, i dati si cancellano.` : fatte.length ? `Tutto salvato il ${breve(ultimo)}.` : 'Nessuna seduta conclusa.'}</p>
+      <button class="primario" data-esporta>Esporta backup</button>
+      <button class="secondario" data-importa>Importa backup</button>
+      <input type="file" id="file" accept=".json,application/json" hidden aria-label="File di backup">
+    </div>
+    <div class="carta"><h2>Sedute</h2>
+      ${[...fatte].reverse().map((s) => `<details class="seduta"><summary>${breve(s.inizio)}, fase ${s.fase}</summary>
+        ${Object.entries(s.serie).filter(([, l]) => l.length).map(([id, l]) => `<p><span class="forte">${sicuro(nomeDi(id))}</span><br>${l.map((x) => unaSerie(esercizio(id), x)).join(' | ')}</p>`).join('')}
+        <button class="pericolo" data-elimina="${s.inizio}">Elimina questa seduta</button></details>`).join('') || '<p>Ancora nessuna.</p>'}
+    </div>
+    <p class="tenue">I dati restano su questo telefono: l'app non li invia a nessuno.</p>`;
+}
+
+async function esporta() {
+  const momento = adesso();
+  const file = new File([JSON.stringify(pacchetto(), null, 2)], `${momento.slice(2, 10).replaceAll('-', '')}-palestra-backup.json`, { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    localStorage.setItem(CHIAVE_BACKUP, momento);
+  } catch (e) {
+    if (e.name !== 'AbortError') avviso = `Backup non riuscito: ${e.message}`;
+  }
+  disegna();
+}
+
+async function importa(file) {
+  try {
+    const nuove = c.validaBackup(JSON.parse(await file.text()));
+    if (sedute.length && !confirm(`Sostituire le ${sedute.length} sedute presenti con le ${nuove.length} del backup?`)) return;
+    sedute = nuove; bozze = {}; saltati.clear(); aperto = null;
+    if (salva()) alert(`Importate ${nuove.length} sedute.`);
+  } catch (e) {
+    alert(e instanceof SyntaxError ? 'Il file non è un backup leggibile.' : e.message);
+  }
+  disegna();
+}
+
+// ---------- Pagina ed eventi ----------
+function disegna() {
+  if (pagina === 'oggi' && aperto === null && inCorso()) aperto = prossimo();
+  vista.innerHTML = (avviso ? `<div class="carta errore" role="alert">${avviso}</div>` : '')
+    + { oggi: vistaOggi, progressi: vistaProgressi, dati: vistaDati }[pagina]();
+  document.querySelectorAll('nav button').forEach((b) => {
+    if (b.dataset.vai === pagina) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+}
+
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button, [data-lettura]');
+  if (!b) return;
+  const d = b.dataset;
+  const riquadro = b.closest('[data-es]');
+  const e = riquadro && esercizio(riquadro.dataset.es);
+  if (d.vai) { pagina = d.vai; disegna(); scrollTo(0, 0); }
+  else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); }
+  else if (d.passo) {
+    const passo = d.campo === 'peso' ? e.passo : 1;
+    const valore = Math.max(passo, (c.leggiNumero(bozza(e)[d.campo]) ?? 0) + Number(d.passo) * passo);
+    const input = riquadro.querySelector(`input[data-campo=${d.campo}]`);
+    input.value = bozza(e)[d.campo] = String(valore).replace('.', ',');
+  } else if (d.rir) {
+    bozza(e).rir = Number(d.rir);
+    riquadro.querySelectorAll('[data-rir]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    riquadro.querySelector('.errore').textContent = '';
+  } else if ('registra' in d) registra(e, riquadro);
+  else if ('salta' in d) { saltati.add(e.id); aperto = prossimo() ?? ''; disegna(); mostraAperto(); }
+  else if (d.togli) {
+    // La serie torna nei campi, così si corregge e si registra di nuovo.
+    const [s] = inCorso().serie[e.id].splice(Number(d.togli), 1);
+    bozze[e.id] = { peso: s.peso === null ? '' : String(s.peso).replace('.', ','), reps: String(s.reps), rir: s.rir };
+    salva(); disegna();
+  } else if ('concludi' in d) concludi();
+  else if (d.timer) { if (d.timer === '0') fermaTimer(); else avviaTimer(Math.max(0, (fineTimer - Date.now()) / 1000) + Number(d.timer)); }
+  else if ('esporta' in d) esporta();
+  else if ('importa' in d) document.getElementById('file').click();
+  else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); salva(); disegna(); }
+  else if (d.lettura) b.closest('.carta').querySelector('.lettura').textContent = d.lettura;
+});
+document.addEventListener('pointerover', (ev) => {
+  const d = ev.target.dataset?.lettura;
+  if (d) ev.target.closest('.carta').querySelector('.lettura').textContent = d;
+});
+document.addEventListener('input', (ev) => {
+  const es = ev.target.closest('[data-es]');
+  if (es && ev.target.dataset.campo) bozza(esercizio(es.dataset.es))[ev.target.dataset.campo] = ev.target.value;
+});
+document.addEventListener('change', (ev) => { if (ev.target.id === 'file' && ev.target.files[0]) importa(ev.target.files[0]); });
+document.addEventListener('visibilitychange', () => {
+  if (!scheda || document.visibilityState !== 'visible') return;
+  if (inCorso()) tieniAcceso();
+  else if (pagina === 'oggi' && !aperto) disegna(); // la data può essere cambiata
+});
+
+try {
+  scheda = await (await fetch('scheda.json')).json();
+  carica();
+  disegna();
+} catch (e) {
+  vista.innerHTML = `<h1>Non riesco ad aprire la scheda</h1><p>Controlla la connessione e riapri l'app.</p><p class="tenue">${sicuro(e.message)}</p>`;
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
