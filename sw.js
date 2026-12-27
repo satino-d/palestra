@@ -3,7 +3,10 @@ const CACHE = 'palestra-v1';
 const ATTESA = 2500;
 const FILE = ['./', 'index.html', 'style.css', 'app.js', 'calcoli.js', 'scheda.json', 'manifest.webmanifest',
   'foto/leg-press.jpg', 'foto/chest-press.jpg', 'foto/rematore.jpg', 'foto/lat-machine.jpg',
-  'foto/pallof-press.jpg', 'foto/bird-dog.jpg', 'icone/icona-180.png', 'icone/icona-192.png', 'icone/icona-512.png'];
+  'foto/pallof-press.jpg', 'foto/bird-dog.jpg',
+  'foto/leg-press-una-gamba.jpg', 'foto/pectoral-machine.jpg', 'foto/alzate-posteriori.jpg',
+  'foto/pulldown-braccia-tese.jpg', 'foto/passi-laterali-cavo.jpg', 'foto/abductor-machine.jpg',
+  'icone/icona-180.png', 'icone/icona-192.png', 'icone/icona-512.png'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

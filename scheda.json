@@ -23,7 +23,7 @@
     },
     {
       "id": "leg-press-una-gamba", "alternativaDi": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press a una gamba",
-      "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce, stabilità del bacino",
+      "foto": "foto/leg-press-una-gamba.jpg", "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce, stabilità del bacino",
       "carico": true, "indice": true, "passo": 5, "recupero": 90, "perLato": true,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 8, "max": 12 } },
       "istruzioni": [
@@ -46,7 +46,7 @@
     },
     {
       "id": "pectoral-machine", "alternativaDi": "chest-press", "blocco": 2, "sigla": "2a", "nome": "Pectoral machine",
-      "muscoli": "Petto", "secondari": "Spalle davanti",
+      "foto": "foto/pectoral-machine.jpg", "muscoli": "Petto", "secondari": "Spalle davanti",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 0,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 10, "max": 15 } },
       "istruzioni": [
@@ -67,7 +67,7 @@
     },
     {
       "id": "alzate-posteriori", "alternativaDi": "rematore", "blocco": 2, "sigla": "2b", "nome": "Alzate posteriori alla macchina",
-      "muscoli": "Alta schiena, spalle dietro", "secondari": "Trapezio",
+      "foto": "foto/alzate-posteriori.jpg", "muscoli": "Alta schiena, spalle dietro", "secondari": "Trapezio",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60, "primo": true,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 10, "max": 15 } },
       "istruzioni": [
@@ -110,7 +110,7 @@
     },
     {
       "id": "pulldown-braccia-tese", "alternativaDi": "lat-machine", "blocco": 3, "sigla": "3b", "nome": "Pulldown a braccia tese al cavo",
-      "muscoli": "Dorsali", "secondari": "Tricipiti, addome",
+      "foto": "foto/pulldown-braccia-tese.jpg", "muscoli": "Dorsali", "secondari": "Tricipiti, addome",
       "carico": true, "indice": true, "passo": 2.5, "recupero": 60,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 10, "max": 15 } },
       "istruzioni": [
@@ -132,7 +132,7 @@
     },
     {
       "id": "passi-laterali-cavo", "alternativaDi": "pallof-press", "blocco": 4, "sigla": "4a", "nome": "Passi laterali al cavo",
-      "muscoli": "Addome e obliqui", "secondari": "Glutei, spalle",
+      "foto": "foto/passi-laterali-cavo.jpg", "muscoli": "Addome e obliqui", "secondari": "Glutei, spalle",
       "carico": true, "indice": false, "passo": 2.5, "recupero": 0, "perLato": true,
       "fasi": { "1": { "serie": 2, "min": 5, "max": 5 }, "2": { "serie": 2, "min": 5, "max": 5 } },
       "istruzioni": [
@@ -153,7 +153,7 @@
     },
     {
       "id": "abductor-machine", "alternativaDi": "bird-dog", "blocco": 4, "sigla": "4b", "nome": "Abductor machine",
-      "muscoli": "Glutei laterali", "secondari": "Stabilità del bacino",
+      "foto": "foto/abductor-machine.jpg", "muscoli": "Glutei laterali", "secondari": "Stabilità del bacino",
       "carico": true, "indice": false, "passo": 5, "recupero": 30,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 2, "min": 12, "max": 15 } },
       "istruzioni": [
