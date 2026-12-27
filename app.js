@@ -1,6 +1,6 @@
 import * as c from './calcoli.js';
 
-const VERSIONE = '2026-12-27.4'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
+const VERSIONE = '2026-12-27.5'; // da cambiare a ogni pubblicazione, poi `npm run prepara`
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
@@ -72,8 +72,17 @@ const diOggi = () => c.esercizi(scheda, sedute, inCorso()?.serie, scelte);
 const compagni = (e) => scheda.esercizi.filter((x) => c.gruppo(x) === c.gruppo(e)).map((x) => x.id);
 const pesiDi = (e) => macchine[c.macchina(e)] ?? null;
 const suggerito = (e) => c.suggerimento(e, sedute, adesso(), compagni(e), pesiDi(e));
-const prossimo = () => c.prossimoEsercizio(
-  { ...scheda, esercizi: diOggi().filter((e) => !saltati.has(e.id)) }, faseAttuale(), inCorso()?.serie ?? {});
+const prossimo = (serie = inCorso()?.serie ?? {}) => c.prossimoEsercizio(
+  { ...scheda, esercizi: diOggi().filter((e) => !saltati.has(e.id)) }, faseAttuale(), serie);
+/** Che cosa succede dopo aver registrato la prossima serie: stesse regole di `registra`. */
+function testoPoi(e) {
+  const poi = prossimo({ ...inCorso()?.serie, [e.id]: [...serieDi(e.id), {}] });
+  if (!poi) return 'Poi hai finito gli esercizi.';
+  const riposo = c.recuperoDopo(e, bozza(e).rir, poi, diOggi());
+  const nome = `${esercizio(poi).sigla} · ${esercizio(poi).nome}`;
+  if (!riposo) return `Poi subito ${nome}.`;
+  return `Poi recupera ${riposo} s${poi === e.id ? ' e ripeti' : `, quindi ${nome}`}.`;
+}
 
 function bozza(e) {
   if (!bozze[e.id]) {
@@ -94,39 +103,48 @@ function cartaEsercizio(e) {
   const espanso = aperto === e.id;
   const reps = regola.min === regola.max ? regola.max : `${regola.min}-${regola.max}`;
   const prescrizione = `${regola.serie} × ${reps}${e.perLato ? ' per lato' : ''}${e.tenuta ? `, ${e.tenuta} s di tenuta` : ''}`;
-  const fotoGrande = espanso && e.foto && !fatte.length; // poi si rimpicciolisce e lascia spazio ai comandi
+  const ultima = c.ultimaVolta(sedute, e.id);
+  const nuovo = !ultima && !fatte.length; // la prima volta: foto grande e istruzioni aperte; poi lasciano spazio ai comandi
+  const foto = (classe) => `<img class="foto ${classe}" src="${sicuro(e.foto)}" alt="${sicuro(e.nome)}: posizione dell'esercizio" width="960" height="720" loading="lazy">`;
+  const fotoGrande = espanso && e.foto && nuovo;
   let corpo = '';
   if (espanso) {
     const b = bozza(e);
-    const ultima = c.ultimaVolta(sedute, e.id);
     const sugg = suggerito(e);
     const nota = c.ultimaNota(sedute, e.id);
     const altro = esercizio(compagni(e).find((id) => id !== e.id));
+    const comeSiFa = `<details ${nuovo ? 'open' : ''}><summary>Come si fa</summary>${!nuovo && e.foto ? foto('dentro') : ''}
+      ${e.secondari ? `<p class="tenue">Lavorano anche: ${sicuro(e.secondari)}.</p>` : ''}<ul>${e.istruzioni.map((t) => `<li>${sicuro(t)}</li>`).join('')}</ul></details>`;
+    const n = b.indice ?? fatte.length;
+    const scorse = ultima?.serie[e.id];
+    const azioni = `${altro && !fatte.length ? `<button class="secondario" data-cambia="${altro.id}">Cambia con: ${sicuro(altro.nome)}</button>` : ''}
+      ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}`.trim();
     corpo = `
-      ${e.secondari ? `<p class="tenue">Lavorano anche: ${sicuro(e.secondari)}.</p>` : ''}
-      <details ${fatte.length ? '' : 'open'}><summary>Come si fa</summary><ul>${e.istruzioni.map((t) => `<li>${sicuro(t)}</li>`).join('')}</ul></details>
-      ${ultima ? `<p class="tenue">Ultima volta (${breve(ultima.inizio)}): ${ultima.serie[e.id].map((s) => unaSerie(e, s)).join(' | ')}</p>` : ''}
+      ${nuovo ? comeSiFa : ''}
       ${regolazioni[e.id] ? `<p class="regolazioni"><span class="forte">Regolazioni:</span> ${sicuro(regolazioni[e.id])}</p>` : ''}
       ${nota ? `<p class="nota"><span class="forte">Nota del ${breve(nota.data)}:</span> ${sicuro(nota.testo)}</p>` : ''}
       ${sugg.testo ? `<p class="forte">${sugg.peso === null ? '' : `Oggi ${kg(sugg.peso)} kg. `}${sugg.testo}</p>` : ''}
+      ${e.serieDiProva && !nuovo && !fatte.length ? '<p>Prima fanne una leggera di prova.</p>' : ''}
+      ${scorse ? `<details class="scorsa"><summary>${scorse[n] ? `Volta scorsa, serie ${n + 1}: ${unaSerie(null, scorse[n])}` : `Volta scorsa: ${scorse.length} serie`}</summary>
+        <p class="tenue">${breve(ultima.inizio)}${e.perLato ? ', per lato' : ''}:<br>${scorse.map((s, i) => `${i + 1}. ${unaSerie(null, s)}`).join('<br>')}</p></details>` : ''}
       ${fatte.length ? `<div class="serie">${fatte.map((s, i) => `<button data-togli="${i}" aria-label="Correggi la serie ${i + 1}" aria-pressed="${b.indice === i}">${i + 1}. ${unaSerie(e, s)} ✎</button>`).join('')}</div>` : ''}
       ${e.carico ? campo('peso', 'Peso (kg)', b.peso, 'decimal') : ''}
       ${campo('reps', e.perLato ? 'Ripetizioni per lato' : 'Ripetizioni', b.reps, 'numeric')}
-      ${e.carico ? `<p style="margin-top:14px">Quante ne avresti ancora fatte? (RIR)</p>
+      ${e.carico ? `<p class="domanda">Quante ne avresti ancora fatte? (RIR)</p>
       <div class="rir">${[0, 1, 2, 3, 4, 5].map((n) => `<button data-rir="${n}" aria-pressed="${b.rir === n}">${n === 5 ? '5+' : n}</button>`).join('')}</div>` : ''}
       <div class="errore" role="alert"></div>
       ${b.indice === undefined
-        ? `<button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button>`
+        ? `<button class="primario" data-registra>Registra serie ${fatte.length + 1}${fatte.length < regola.serie ? ` di ${regola.serie}` : ' (extra)'}</button><p class="poi tenue" role="status">${sicuro(testoPoi(e))}</p>`
         : `<button class="primario" data-registra>Salva la serie ${b.indice + 1} corretta</button>
       <button class="secondario" data-annulla-serie>Annulla la correzione</button>
       <button class="pericolo" data-elimina-serie>Elimina la serie ${b.indice + 1}</button>`}
-      ${altro && !fatte.length ? `<button class="secondario" data-cambia="${altro.id}">Cambia con: ${sicuro(altro.nome)}</button>` : ''}
-      ${fatte.length < regola.serie ? '<button class="secondario" data-salta>Salta per oggi</button>' : ''}
+      ${nuovo ? '' : comeSiFa}
+      ${azioni && b.indice === undefined ? `<details><summary>Altre azioni</summary>${azioni}</details>` : ''}
       ${cartaNote(e)}
       ${e.carico ? cartaPesi(e) : ''}`;
   }
   return `<section class="carta ${fatte.length >= regola.serie ? 'fatto' : ''} ${espanso ? 'attivo' : ''}" data-es="${e.id}">
-    ${fotoGrande ? `<img class="foto" src="${sicuro(e.foto)}" alt="${sicuro(e.nome)}: posizione dell'esercizio" width="960" height="720">` : ''}
+    ${fotoGrande ? foto('') : ''}
     <button class="testa" data-apri aria-expanded="${espanso}">
       ${!fotoGrande && e.foto ? `<span class="mini"><img src="${sicuro(e.foto)}" alt="" width="960" height="720" loading="lazy"><span class="sigla">${e.sigla}</span></span>` : `<span class="sigla">${e.sigla}</span>`}
       <span><h2>${sicuro(e.nome)}</h2>${e.muscoli ? `<span class="muscoli">${sicuro(e.muscoli)}</span>` : ''}<span class="dose">${prescrizione}${saltati.has(e.id) ? ' · saltato' : ''}</span></span>
@@ -606,7 +624,7 @@ document.addEventListener('click', (ev) => {
   if ('calendario' in d) apriCalendario(!calendarioAperto);
   else if (d.mese) { meseScelto = Math.min(0, meseScelto + Number(d.mese)); disegna(); }
   else if (d.vai) { pagina = d.vai; disegna(); scrollTo(0, 0); }
-  else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); }
+  else if ('apri' in d) { aperto = aperto === e.id ? '' : e.id; saltati.delete(e.id); disegna(); if (aperto) mostraAperto(); }
   else if (d.passo) {
     const ora = c.leggiNumero(bozza(e)[d.campo]) ?? 0;
     const [passo, pesi] = d.campo === 'peso' ? [e.passo, pesiDi(e)] : [1, null];
@@ -617,6 +635,8 @@ document.addEventListener('click', (ev) => {
     bozza(e).rir = Number(d.rir);
     riquadro.querySelectorAll('[data-rir]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     riquadro.querySelector('.errore').textContent = '';
+    const poi = riquadro.querySelector('.poi');
+    if (poi) poi.textContent = testoPoi(e); // vicino al cedimento il recupero si allunga
   } else if ('registra' in d) registra(e, riquadro);
   else if ('salvaPesi' in d) salvaPesi(e, riquadro);
   else if (d.saltaOra) { saltati.add(d.saltaOra); dopoSalto(); }

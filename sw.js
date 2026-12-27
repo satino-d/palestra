@@ -1,13 +1,13 @@
 // Una versione alla volta: ogni pubblicazione ha la sua copia completa, controllata file per file.
 // La versione nuova si scarica da parte e prende il posto della vecchia solo quando l'app lo chiede o viene riaperta.
 // VERSIONE e FILE li scrive `npm run prepara`: non modificarli a mano.
-const VERSIONE = '2026-12-27.4';
+const VERSIONE = '2026-12-27.5';
 const FILE = {
   'index.html': '89d615fce4a63393',
-  'style.css': 'efb5b454f3e679df',
-  'app.js': '5fdcc5150b100798',
+  'style.css': '19a2a3e53abc55fe',
+  'app.js': '0bf223cdfe96546c',
   'calcoli.js': '971359387294d3a9',
-  'scheda.json': '5f13bd1e71fe7687',
+  'scheda.json': '3d6fc1ed87da349b',
   'manifest.webmanifest': 'fda1bf3bd86d2bc9',
   'icone/icona-180.png': 'a7be56014e32ef80',
   'icone/icona-192.png': '5919967187d55240',

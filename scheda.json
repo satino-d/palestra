@@ -11,7 +11,7 @@
   "defaticamento": { "minuti": 3, "testo": "Camminata lenta e respirazione." },
   "esercizi": [
     {
-      "id": "leg-press", "blocco": 1, "sigla": "1", "nome": "Leg press orizzontale",
+      "id": "leg-press", "serieDiProva": true, "blocco": 1, "sigla": "1", "nome": "Leg press orizzontale",
       "foto": "foto/leg-press.jpg", "muscoli": "Quadricipiti, glutei", "secondari": "Dietro le cosce",
       "carico": true, "indice": true, "passo": 5, "recupero": 90,
       "fasi": { "1": { "serie": 2, "min": 12, "max": 15 }, "2": { "serie": 3, "min": 8, "max": 12 } },
