@@ -2,6 +2,7 @@ import * as c from './calcoli.js';
 
 const CHIAVE = 'palestra';
 const CHIAVE_BACKUP = 'palestra-ultimo-backup';
+const CHIAVE_SUONO = 'palestra-suono-sempre';
 const vista = document.getElementById('vista');
 const barraTimer = document.getElementById('timer');
 
@@ -177,25 +178,41 @@ const mostraAperto = () => document.querySelector('.attivo')?.scrollIntoView({ b
 let durataTimer = 1; let fineTimer = 0; let ticchettio; let audio; let blocco;
 function avviaTimer(secondi) {
   fineTimer = Date.now() + secondi * 1000; durataTimer = Math.max(secondi, 1);
-  try { audio ??= new AudioContext(); audio.resume(); } catch { /* senza suono */ }
+  preparaAudio();
   clearInterval(ticchettio);
   ticchettio = setInterval(aggiornaTimer, 250);
   barraTimer.innerHTML = '<output></output><button data-timer="30">+30 s</button><button data-timer="0">Chiudi</button>';
   barraTimer.hidden = false;
+  barraTimer.classList.remove('finito');
   aggiornaTimer();
 }
 function aggiornaTimer() {
   const resto = Math.ceil((fineTimer - Date.now()) / 1000);
   barraTimer.querySelector('output').textContent = resto > 0 ? `Recupero ${Math.floor(resto / 60)}:${String(resto % 60).padStart(2, '0')}` : 'Vai con la prossima';
   barraTimer.style.setProperty('--resto', Math.max(0, Math.min(1, (fineTimer - Date.now()) / 1000 / durataTimer)));
-  if (resto <= 0) { clearInterval(ticchettio); suona(); }
+  if (resto <= 0) { clearInterval(ticchettio); barraTimer.classList.add('finito'); suona(); }
 }
 function fermaTimer() { clearInterval(ticchettio); barraTimer.hidden = true; }
-function suona() {
-  if (audio?.state !== 'running') return;
-  const o = audio.createOscillator(); const g = audio.createGain();
-  o.frequency.value = 880; g.gain.value = 0.2;
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.35);
+// Su iPhone il suono parte solo se l'audio è stato avviato da un tocco, e la modalità silenziosa lo spegne.
+// Il tipo «playback» la ignora, ma può fermare la musica di altre app: per questo è una scelta in Dati.
+function suonoSempre() { try { return localStorage.getItem(CHIAVE_SUONO) === '1'; } catch { return false; } }
+function preparaAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = suonoSempre() ? 'playback' : 'ambient';
+    audio ??= new AudioContext();
+    return audio.resume().catch(() => {});
+  } catch { return Promise.resolve(); /* senza suono */ }
+}
+async function suona() {
+  if (!audio) return;
+  if (audio.state !== 'running') await Promise.race([audio.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, 500))]);
+  if (audio.state !== 'running') return;
+  for (const [ritardo, nota] of [[0, 880], [0.3, 880], [0.6, 1320]]) {
+    const o = audio.createOscillator(); const g = audio.createGain(); const t = audio.currentTime + ritardo;
+    o.frequency.value = nota;
+    g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.26);
+  }
 }
 async function tieniAcceso() {
   if (blocco && !blocco.released) return;
@@ -258,6 +275,11 @@ function vistaDati() {
       <button class="primario" data-esporta>Esporta backup</button>
       <button class="secondario" data-importa>Importa backup</button>
       <input type="file" id="file" accept=".json,application/json" hidden aria-label="File di backup">
+    </div>
+    <div class="carta"><h2>Suono di fine recupero</h2>
+      <p>In modalità silenziosa l'iPhone lo spegne.</p>
+      <label class="scelta"><input type="checkbox" id="suono-sempre" ${suonoSempre() ? 'checked' : ''}> Suona anche in silenzioso (può fermare la musica)</label>
+      <button class="secondario" data-prova-suono>Prova il suono</button>
     </div>
     <div class="carta"><h2>Sedute</h2>
       ${[...fatte].reverse().map((s) => `<details class="seduta"><summary>${breve(s.inizio)}, fase ${s.fase}</summary>
@@ -332,6 +354,7 @@ document.addEventListener('click', (ev) => {
     salva(); disegna();
   } else if ('concludi' in d) concludi();
   else if (d.timer) { if (d.timer === '0') fermaTimer(); else avviaTimer(Math.max(0, (fineTimer - Date.now()) / 1000) + Number(d.timer)); }
+  else if ('provaSuono' in d) preparaAudio().then(suona);
   else if ('esporta' in d) esporta();
   else if ('importa' in d) document.getElementById('file').click();
   else if (d.elimina && confirm('Eliminare questa seduta? Non si può annullare.')) { sedute = sedute.filter((s) => s.inizio !== d.elimina); salva(); disegna(); }
@@ -345,7 +368,10 @@ document.addEventListener('input', (ev) => {
   const es = ev.target.closest('[data-es]');
   if (es && ev.target.dataset.campo) bozza(esercizio(es.dataset.es))[ev.target.dataset.campo] = ev.target.value;
 });
-document.addEventListener('change', (ev) => { if (ev.target.id === 'file' && ev.target.files[0]) importa(ev.target.files[0]); });
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'file' && ev.target.files[0]) importa(ev.target.files[0]);
+  if (ev.target.id === 'suono-sempre') try { localStorage.setItem(CHIAVE_SUONO, ev.target.checked ? '1' : '0'); } catch { /* memoria non disponibile */ }
+});
 document.addEventListener('visibilitychange', () => {
   if (!scheda || document.visibilityState !== 'visible') return;
   if (inCorso()) tieniAcceso();
